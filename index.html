@@ -4,14 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Catur 7MIT</title>
-<meta name="theme-color" content="#1b1d27">
+<meta name="theme-color" content="#14151c">
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body data-theme="green">
 <div id="app">
 
   <!-- MENU UTAMA -->
   <section id="screen-menu" class="screen active">
+    <div class="topbtns">
+      <button class="js-sound icon-only" aria-label="Suara"></button>
+      <button class="js-settings icon-only" aria-label="Pengaturan"><i data-icon="settings"></i></button>
+    </div>
     <div class="logo"><i data-icon="chess-knight"></i></div>
     <h1>Catur 7MIT</h1>
     <p class="sub">Main sendiri, berdua satu perangkat, atau online.</p>
@@ -19,6 +23,8 @@
       <button class="big" data-go="single"><span><i data-icon="bot"></i></span> Lawan Komputer<small>Single player, 4 tingkat kesulitan</small></button>
       <button class="big" data-go="local"><span><i data-icon="users"></i></span> 2 Pemain (Lokal)<small>Satu perangkat, gantian</small></button>
       <button class="big" data-go="online"><span><i data-icon="globe"></i></span> Multiplayer Online<small>Server 7MIT · buat / pilih server / otomatis</small></button>
+      <button class="big" id="btn-puzzle"><span><i data-icon="puzzle"></i></span> Puzzle<small>Temukan skakmat dalam 1–2 langkah</small></button>
+      <button class="big slim" data-go="stats"><span><i data-icon="chart-column"></i></span> Statistik<small>Rekor menang/kalah &amp; puzzle selesai</small></button>
     </div>
   </section>
 
@@ -37,6 +43,12 @@
       </div>
       <button class="primary" id="btn-start-single">Mulai Main</button>
     </div>
+  </section>
+
+  <!-- STATISTIK -->
+  <section id="screen-stats" class="screen">
+    <header class="bar"><button class="back" data-go="menu"><i data-icon="chevron-left"></i> Kembali</button><h2>Statistik</h2></header>
+    <div id="stats-body"></div>
   </section>
 
   <!-- ONLINE -->
@@ -78,7 +90,10 @@
       <h2 id="wait-title">Menunggu lawan…</h2>
       <p id="wait-sub" class="sub"></p>
       <div id="wait-code" class="code"></div>
-      <button class="secondary" id="btn-wait-cancel">Batal</button>
+      <div class="btns">
+        <button class="secondary" id="btn-copy-link"><i data-icon="link"></i> Salin tautan undangan</button>
+        <button class="secondary" id="btn-wait-cancel">Batal</button>
+      </div>
     </div>
   </section>
 
@@ -88,26 +103,47 @@
       <button class="back" id="btn-leave"><i data-icon="chevron-left"></i> Menu</button>
       <h2 id="game-title">Catur</h2>
       <span id="game-conn" class="pill hidden"></span>
+      <button class="js-sound icon-only" aria-label="Suara"></button>
+      <button class="js-settings icon-only" aria-label="Pengaturan"><i data-icon="settings"></i></button>
     </header>
     <div class="game">
       <div class="boardwrap">
-        <div class="player top" id="pl-top"><span class="pname"></span><span class="captured"></span><span class="clock hidden"></span></div>
-        <div id="board" class="board" aria-label="Papan catur"></div>
-        <div class="player bottom" id="pl-bottom"><span class="pname"></span><span class="captured"></span><span class="clock hidden"></span></div>
+        <div class="player top" id="pl-top"><span class="pname"></span><span class="captured"></span><span class="adv"></span><span class="clock hidden"></span></div>
+        <div class="boardrow">
+          <div id="evalbar" class="evalbar hidden" title="Evaluasi posisi"><div class="evfill"></div><span class="evnum">0.0</span></div>
+          <div id="board" class="board" aria-label="Papan catur"></div>
+        </div>
+        <div class="player bottom" id="pl-bottom"><span class="pname"></span><span class="captured"></span><span class="adv"></span><span class="clock hidden"></span></div>
       </div>
       <aside class="side">
         <div id="status" class="status">Giliran Putih</div>
+        <div id="opening" class="opening hidden"></div>
         <div id="moves" class="moves"></div>
+        <div class="review">
+          <button id="rv-first" aria-label="Awal"><i data-icon="skip-back"></i></button>
+          <button id="rv-prev" aria-label="Sebelumnya"><i data-icon="chevron-left"></i></button>
+          <button id="rv-next" aria-label="Berikutnya"><i data-icon="chevron-right"></i></button>
+          <button id="rv-last" aria-label="Akhir"><i data-icon="skip-forward"></i></button>
+        </div>
         <div class="actions">
           <button id="btn-undo"><i data-icon="undo-2"></i> Undo</button>
           <button id="btn-flip"><i data-icon="arrow-up-down"></i> Putar</button>
+          <button id="btn-hint" class="hidden"><i data-icon="lightbulb"></i> Petunjuk</button>
+          <button id="btn-analysis" class="hidden"><i data-icon="gauge"></i> Analisis</button>
           <button id="btn-draw" class="hidden"><i data-icon="handshake"></i> Remis</button>
           <button id="btn-resign" class="hidden danger"><i data-icon="flag"></i> Menyerah</button>
           <button id="btn-claim" class="hidden"><i data-icon="trophy"></i> Klaim Menang</button>
+          <button id="btn-skip" class="hidden"><i data-icon="skip-forward"></i> Lewati</button>
           <button id="btn-new"><i data-icon="rotate-ccw"></i> Baru</button>
+          <button id="btn-export"><i data-icon="share-2"></i> Ekspor</button>
         </div>
         <div id="draw-offer" class="offer hidden">Lawan menawarkan remis
           <span><button id="btn-draw-yes">Terima</button><button id="btn-draw-no">Tolak</button></span></div>
+        <div id="chat" class="chat hidden">
+          <div id="chat-log" class="chatlog"></div>
+          <div class="chips" id="chat-chips"></div>
+          <form id="chat-form"><input id="chat-inp" maxlength="120" placeholder="Tulis pesan…" autocomplete="off"><button class="mini" aria-label="Kirim"><i data-icon="send"></i></button></form>
+        </div>
       </aside>
     </div>
   </section>
@@ -116,8 +152,11 @@
   <div id="toast" class="toast hidden"></div>
 </div>
 <script src="js/icons.js"></script>
+<script src="js/sound.js"></script>
 <script src="js/chess.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/openings.js"></script>
+<script src="js/puzzles.js"></script>
 <script src="js/net.js"></script>
 <script src="js/app.js"></script>
 </body>

@@ -41,6 +41,8 @@
     draw: (roomId, action) => rpc('chess_draw', { ...T(), p_room_id: roomId, p_action: action }),
     claim: roomId => rpc('chess_claim', { ...T(), p_room_id: roomId }),
     leave: roomId => rpc('chess_leave', { ...T(), p_room_id: roomId }),
+    chat: (roomId, text) => rpc('chess_chat', { ...T(), p_room_id: roomId, p_text: text }),
+    rematch: (roomId, action) => rpc('chess_rematch', { ...T(), p_room_id: roomId, p_action: action }),
     list: () => rpc('chess_list_rooms', {})
   };
   root.ChessNet = api;

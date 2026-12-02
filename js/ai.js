@@ -39,6 +39,7 @@
   }
 
   const MATE = 100000;
+  let lastScore = 0;
   function search(pos, opts) {
     const deadline = Date.now() + opts.time, maxDepth = opts.depth;
     let nodes = 0, aborted = false;
@@ -108,6 +109,7 @@
       }
       if (aborted) break;
       best = cur; bestScore = curScore;
+      lastScore = bestScore;
       if (Math.abs(bestScore) > MATE - 100) break;
     }
     return best;
@@ -125,6 +127,42 @@
     return search(pos, opts);
   }
 
-  const api = { bestMove, evaluate, LEVELS };
+  // Analisis posisi: skor dari sudut pandang putih (centipawn) + langkah terbaik.
+  function analyse(game, depth, time) {
+    const pos = new C.Position(game.fen());
+    lastScore = 0;
+    const move = search(pos, { depth: depth || 2, time: time || 350, noise: 0 });
+    let sc = pos.turn === 'w' ? lastScore : -lastScore;
+    const mate = Math.abs(lastScore) > MATE - 100 ? Math.ceil((MATE - Math.abs(lastScore)) / 2) * (sc > 0 ? 1 : -1) : null;
+    return { move, score: sc, mate };
+  }
+
+  // Apakah pihak yang jalan bisa memaksa skakmat dalam n langkahnya?
+  function canMate(pos, n) {
+    for (const m of pos.legal()) {
+      if (matesWith(pos, m, n)) return true;
+    }
+    return false;
+  }
+  function matesWith(pos, m, n) {
+    pos.make(m);
+    let ok = false;
+    const replies = pos.legal();
+    if (!replies.length) ok = pos.inCheck();
+    else if (n > 1) {
+      ok = true;
+      for (const r of replies) {
+        pos.make(r);
+        const sub = canMate(pos, n - 1);
+        pos.undo(r);
+        if (!sub) { ok = false; break; }
+      }
+    }
+    pos.undo(m);
+    return ok;
+  }
+  function matingMoves(pos, n) { return pos.legal().filter(m => matesWith(pos, m, n)); }
+
+  const api = { bestMove, evaluate, analyse, canMate, matesWith, matingMoves, LEVELS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ChessAI = api;
 })(typeof self !== 'undefined' ? self : this);
