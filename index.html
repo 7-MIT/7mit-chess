@@ -33,15 +33,33 @@
     <header class="bar"><button class="back" data-go="menu"><i data-icon="chevron-left"></i> Kembali</button><h2>Lawan Komputer</h2></header>
     <div class="card">
       <label>Tingkat kesulitan</label>
-      <div class="seg" id="seg-level">
-        <button data-v="1">Pemula</button><button data-v="2" class="on">Mudah</button>
-        <button data-v="3">Sedang</button><button data-v="4">Sulit</button>
+      <div class="seg wrap bots" id="seg-level">
+        <button data-v="1">Pemula<small>≈400</small></button><button data-v="2" class="on">Mudah<small>≈800</small></button>
+        <button data-v="3">Sedang<small>≈1200</small></button><button data-v="4">Sulit<small>≈1600</small></button>
+        <button data-v="5">Pakar<small>≈1900</small></button><button data-v="6">Master<small>≈2200</small></button>
+      </div>
+      <label>Jam catur</label>
+      <div class="seg wrap" id="seg-stc">
+        <button data-v="0,0" class="on">Tanpa jam</button><button data-v="300,0">5|0</button><button data-v="600,0">10|0</button><button data-v="900,10">15|10</button>
       </div>
       <label>Warna kamu</label>
       <div class="seg" id="seg-color">
         <button data-v="w" class="on">♔ Putih</button><button data-v="r"><i data-icon="dices"></i> Acak</button><button data-v="b">♚ Hitam</button>
       </div>
       <button class="primary" id="btn-start-single">Mulai Main</button>
+    </div>
+  </section>
+
+  <!-- PENGATURAN LOKAL -->
+  <section id="screen-local" class="screen">
+    <header class="bar"><button class="back" data-go="menu"><i data-icon="chevron-left"></i> Kembali</button><h2>2 Pemain (Lokal)</h2></header>
+    <div class="card">
+      <label>Jam catur</label>
+      <div class="seg wrap" id="seg-ltc">
+        <button data-v="0,0" class="on">Tanpa jam</button><button data-v="180,2">3|2</button><button data-v="300,0">5|0</button>
+        <button data-v="600,0">10|0</button><button data-v="900,10">15|10</button>
+      </div>
+      <button class="primary" id="btn-start-local">Mulai Main</button>
     </div>
   </section>
 
@@ -155,6 +173,7 @@
 <script src="js/sound.js"></script>
 <script src="js/chess.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/engine.js"></script>
 <script src="js/openings.js"></script>
 <script src="js/puzzles.js"></script>
 <script src="js/net.js"></script>

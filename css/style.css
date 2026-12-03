@@ -196,3 +196,6 @@ body.noanim *,body.noanim *::before,body.noanim *::after{animation:none!importan
 .bar2{height:8px;border-radius:99px;background:var(--bad);overflow:hidden;display:flex;margin:6px 0 2px}
 .bar2 i{display:block;height:100%}.bar2 .w{background:var(--acc2)}.bar2 .d{background:#9aa0b4}
 @media(max-width:760px){.evalbar{width:14px}.evnum{font-size:9px}.topbtns{margin-bottom:-2.6rem}}
+
+.seg.bots button{display:flex;flex-direction:column;align-items:center;line-height:1.15;flex:1 0 30%}
+.seg.bots small{font-size:.7rem;opacity:.7}

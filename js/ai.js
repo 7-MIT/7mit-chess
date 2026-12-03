@@ -116,10 +116,12 @@
   }
 
   const LEVELS = {
-    1: { depth: 1, time: 200, noise: 160, random: false },
-    2: { depth: 2, time: 400, noise: 60 },
-    3: { depth: 3, time: 900, noise: 15 },
-    4: { depth: 5, time: 1800, noise: 0 }
+    1: { depth: 1, time: 200, noise: 250 },
+    2: { depth: 2, time: 450, noise: 80 },
+    3: { depth: 3, time: 900, noise: 20 },
+    4: { depth: 5, time: 1800, noise: 0 },
+    5: { depth: 7, time: 3500, noise: 0 },
+    6: { depth: 10, time: 7000, noise: 0 }
   };
   function bestMove(game, level) {
     const opts = LEVELS[level] || LEVELS[2];
@@ -163,6 +165,31 @@
   }
   function matingMoves(pos, n) { return pos.legal().filter(m => matesWith(pos, m, n)); }
 
-  const api = { bestMove, evaluate, analyse, canMate, matesWith, matingMoves, LEVELS };
+  const mvObj = m => m ? { from: m.from, to: m.to, promo: m.promo || null } : null;
+
+  // Penangan pesan untuk Web Worker (dan fallback di thread utama).
+  //  best: {fen, level}  analyse: {fen, depth, time}  review: {fens:[...], depth, time}
+  function handle(msg, post) {
+    if (msg.type === 'best') {
+      const g = new C.Game(msg.fen); return { move: mvObj(bestMove(g, msg.level)) };
+    }
+    if (msg.type === 'analyse') {
+      const g = new C.Game(msg.fen), a = analyse(g, msg.depth, msg.time);
+      return { move: mvObj(a.move), san: a.move ? g.san(a.move) : null, score: a.score, mate: a.mate };
+    }
+    if (msg.type === 'review') {
+      const results = [];
+      msg.fens.forEach((fen, i) => {
+        const g = new C.Game(fen), st = g.status();
+        if (st.over) results.push({ score: st.result === '1-0' ? 100000 : st.result === '0-1' ? -100000 : 0, mate: null, move: null, san: null, over: true });
+        else { const a = analyse(g, msg.depth || 3, msg.time || 250); results.push({ score: a.score, mate: a.mate, move: mvObj(a.move), san: a.move ? g.san(a.move) : null }); }
+        if (post) post({ progress: i + 1, total: msg.fens.length });
+      });
+      return { results };
+    }
+    return {};
+  }
+
+  const api = { bestMove, evaluate, analyse, canMate, matesWith, matingMoves, handle, LEVELS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ChessAI = api;
 })(typeof self !== 'undefined' ? self : this);

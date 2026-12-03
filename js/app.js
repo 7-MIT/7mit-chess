@@ -6,7 +6,8 @@
   const GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
   const glyph = p => GLYPH[p.toUpperCase()] + '︎';
   const PV = { P: 1, N: 3, B: 3, R: 5, Q: 9 };
-  const LEVEL_NAME = { 1: 'Pemula', 2: 'Mudah', 3: 'Sedang', 4: 'Sulit' };
+  const BOTS = { 1: { n: 'Pemula', elo: 400 }, 2: { n: 'Mudah', elo: 800 }, 3: { n: 'Sedang', elo: 1200 }, 4: { n: 'Sulit', elo: 1600 }, 5: { n: 'Pakar', elo: 1900 }, 6: { n: 'Master', elo: 2200 } };
+  const LEVEL_NAME = Object.fromEntries(Object.entries(BOTS).map(([k, v]) => [k, v.n]));
   const REASON = {
     checkmate: 'Skakmat', stalemate: 'Stalemate', insufficient: 'Material tidak cukup', fifty: 'Aturan 50 langkah',
     repetition: 'Pengulangan posisi 3x', resign: 'Menyerah', left: 'Lawan meninggalkan game',
@@ -26,20 +27,32 @@
     jset('chess7_settings', settings);
   }
   const animOn = () => settings.anim && !REDUCED;
-  const stats = Object.assign({ single: { w: 0, l: 0, d: 0 }, online: { w: 0, l: 0, d: 0 }, local: { n: 0 }, puzzles: [] }, jget('chess7_stats', {}));
-  function recordResult(kind, result, my) {
+  const stats = Object.assign({ single: { w: 0, l: 0, d: 0 }, online: { w: 0, l: 0, d: 0 }, local: { n: 0 }, puzzles: [], rating: { single: 800, online: 800, puzzle: 800 } }, jget('chess7_stats', {}));
+  stats.rating = Object.assign({ single: 800, online: 800, puzzle: 800 }, stats.rating);
+  function updRating(kind, oppElo, score) {
+    const r = stats.rating[kind], e = 1 / (1 + Math.pow(10, (oppElo - r) / 400)), k = r < 1200 ? 32 : 24;
+    const nr = Math.max(100, Math.round(r + k * (score - e)));
+    stats.rating[kind] = nr; return { before: r, after: nr };
+  }
+  function recordResult(kind, result, my, oppElo) {
+    let delta = null;
     if (kind === 'local') stats.local.n++;
-    else stats[kind][result === '1/2-1/2' ? 'd' : ((result === '1-0') === (my === 'w') ? 'w' : 'l')]++;
+    else {
+      const k = result === '1/2-1/2' ? 'd' : ((result === '1-0') === (my === 'w') ? 'w' : 'l');
+      stats[kind][k]++;
+      delta = updRating(kind, kind === 'single' ? BOTS[S.level].elo : (oppElo || 800), k === 'w' ? 1 : k === 'd' ? .5 : 0);
+    }
     jset('chess7_stats', stats);
+    return delta;
   }
 
   /* ---------- state ---------- */
   const S = {
     mode: null, game: null, my: 'w', flip: false, level: 2, sel: -1, hints: [], thinking: false, aiToken: 0,
     over: false, endInfo: null, view: null, hintMove: null, analysis: false, evalTok: 0,
-    prevLen: undefined, intro: false, net: null, puz: null
+    prevLen: undefined, intro: false, net: null, puz: null, lc: null, lowSec: 0
   };
-  const opt = { level: '2', color: 'w', ocolor: 'r', tc: '300,0' };
+  const opt = { level: '2', color: 'w', ocolor: 'r', tc: '300,0', stc: '0,0', ltc: '0,0' };
   const tcOf = () => opt.tc.split(',').map(Number);
   const tcLabel = r => r.tc_base ? `${r.tc_base / 60}|${r.tc_inc}` : 'tanpa jam';
 
@@ -162,7 +175,7 @@
     }
     S.prevLen = nHist;
     renderMoves(); renderPlayers(vg); renderStatus(); renderOpening();
-    if (S.mode === 'online') renderClocks(); else $$('.clock').forEach(c => c.classList.add('hidden'));
+    renderClocks();
     const n = g.history.length, cur = S.view == null ? n : S.view;
     $('#btn-undo').disabled = S.mode === 'online' || S.mode === 'puzzle' || n === 0 || S.thinking;
     $('#rv-first').disabled = $('#rv-prev').disabled = cur === 0;
@@ -190,7 +203,7 @@
     if (name) { o.innerHTML = Icons.svg('book-open'); o.append(' ' + name); }
   }
   function names() {
-    if (S.mode === 'single') return { w: S.my === 'w' ? 'Kamu' : `Komputer (${LEVEL_NAME[S.level]})`, b: S.my === 'b' ? 'Kamu' : `Komputer (${LEVEL_NAME[S.level]})` };
+    if (S.mode === 'single') { const me = `Kamu (${stats.rating.single})`, bot = `${LEVEL_NAME[S.level]} (≈${BOTS[S.level].elo})`; return { w: S.my === 'w' ? me : bot, b: S.my === 'b' ? me : bot }; }
     if (S.mode === 'local') return { w: 'Pemain Putih', b: 'Pemain Hitam' };
     if (S.mode === 'puzzle') return { w: S.my === 'w' ? 'Kamu' : 'Lawan', b: S.my === 'b' ? 'Kamu' : 'Lawan' };
     const r = S.net.room;
@@ -261,22 +274,34 @@
     const s = Math.ceil(ms / 1000), m = Math.floor(s / 60);
     return m + ':' + String(s % 60).padStart(2, '0');
   }
+  /* jam offline (lawan komputer & lokal) */
+  const lcMs = c => { const l = S.lc; let ms = l[c]; if (!S.over && S.game.turn === c) ms -= Date.now() - l.t; return Math.max(0, ms); };
+  function lcSetup(spec) {
+    const [base, inc] = (spec || '0,0').split(',').map(Number);
+    S.lc = base ? { inc: inc * 1000, w: base * 1000, b: base * 1000, t: Date.now() } : null; S.lowSec = 0;
+  }
+  function lcMoved(color) {
+    const l = S.lc; if (!l) return;
+    const now = Date.now(); l[color] = Math.max(0, l[color] - (now - l.t)) + l.inc; l.t = now;
+  }
+  function clockOn() { return S.mode === 'online' ? !!(S.net && S.net.room && S.net.room.tc_base > 0) : !!(S.lc && (S.mode === 'single' || S.mode === 'local')); }
   function renderClocks() {
-    const on = S.mode === 'online' && S.net && S.net.room && S.net.room.tc_base > 0;
-    const bottom = bottomColor();
+    const on = clockOn(), bottom = bottomColor();
     for (const [id, col] of [['#pl-top', bottom === 'w' ? 'b' : 'w'], ['#pl-bottom', bottom]]) {
       const c = $(id + ' .clock'); c.classList.toggle('hidden', !on);
       if (!on) continue;
-      const ms = clockMs(col), playing = S.net.room.status === 'playing';
+      const online = S.mode === 'online', ms = online ? clockMs(col) : lcMs(col), playing = online ? S.net.room.status === 'playing' : !S.over;
       c.textContent = fmt(ms); c.classList.toggle('low', ms < 10000 && playing);
-      if (playing && col === S.my && S.game.turn === col && ms > 0 && ms < 10000) {
+      if (playing && col === S.my && S.mode !== 'local' && S.game.turn === col && ms > 0 && ms < 10000) {
         const sec = Math.ceil(ms / 1000);
-        if (sec !== S.net.lowSec) { S.net.lowSec = sec; Sound.play('low'); }
+        if (sec !== S.lowSec) { S.lowSec = sec; Sound.play('low'); }
       }
     }
-    if (on && S.net.room.status === 'playing' && !S.net.waiting && !S.net.pending && (clockMs('w') === 0 || clockMs('b') === 0)) pollOnline();
+    if (!on) return;
+    if (S.mode === 'online') { if (S.net.room.status === 'playing' && !S.net.waiting && !S.net.pending && (clockMs('w') === 0 || clockMs('b') === 0)) pollOnline(); }
+    else if (!S.over && (lcMs('w') === 0 || lcMs('b') === 0)) finish({ over: true, result: lcMs('w') === 0 ? '0-1' : '1-0', reason: 'timeout' });
   }
-  setInterval(() => { if (S.mode === 'online' && S.net && !S.net.waiting) renderClocks(); }, 100);
+  setInterval(() => { if (S.mode === 'online' ? (S.net && !S.net.waiting) : !!S.lc) renderClocks(); }, 100);
 
   /* ---------- analisis: bar evaluasi & petunjuk ---------- */
   function updateEval() {
@@ -284,32 +309,33 @@
     bar.classList.toggle('hidden', !on);
     if (!on || S.thinking) return;
     const tok = ++S.evalTok, vg = viewGame();
-    setTimeout(() => {
-      if (tok !== S.evalTok) return;
-      let p, label;
-      const st = vg.status();
-      if (st.over) { p = st.result === '1-0' ? 1 : st.result === '0-1' ? 0 : .5; label = st.result === '1/2-1/2' ? '½' : st.result; }
-      else {
-        const a = ChessAI.analyse(vg, 2, 300);
-        if (a.mate != null) { p = a.mate > 0 ? 1 : 0; label = 'M' + Math.abs(a.mate); }
-        else { p = 1 / (1 + Math.exp(-a.score / 280)); label = (a.score > 0 ? '+' : '') + (a.score / 100).toFixed(1); }
-      }
+    const apply = (p, label) => {
       p = Math.min(.98, Math.max(.02, p));
       bar.classList.toggle('flip', bottomColor() === 'b');
       bar.querySelector('.evfill').style.height = (p * 100) + '%';
       bar.querySelector('.evnum').textContent = label;
-    }, 40);
+    };
+    const st = vg.status();
+    if (st.over) return apply(st.result === '1-0' ? 1 : st.result === '0-1' ? 0 : .5, st.result === '1/2-1/2' ? '½' : st.result);
+    Engine.analyse(vg, 3, 350).then(a => {
+      if (tok !== S.evalTok) return;
+      if (a.mate != null) apply(a.mate > 0 ? 1 : 0, 'M' + Math.abs(a.mate));
+      else apply(1 / (1 + Math.exp(-a.score / 280)), (a.score > 0 ? '+' : '') + (a.score / 100).toFixed(1));
+    });
   }
   function doHint() {
     if (!canMove()) return;
     if (S.mode === 'puzzle') {
       const ms = ChessAI.matingMoves(S.game.pos, S.puz.remaining);
       if (ms[0]) S.hintMove = { from: ms[0].from, to: -1 };
-    } else {
-      const a = ChessAI.analyse(S.game, 3, 700);
-      if (a.move) S.hintMove = { from: a.move.from, to: a.move.to };
+      return render();
     }
-    render();
+    toast('Mencari langkah terbaik…');
+    const g = S.game;
+    Engine.analyse(g, 4, 800).then(a => {
+      if (S.game !== g || !a.move || !canMove()) return;
+      S.hintMove = { from: a.move.from, to: a.move.to }; render();
+    });
   }
 
   /* ---------- tinjau langkah ---------- */
@@ -386,7 +412,8 @@
     S.sel = -1; S.hints = []; S.hintMove = null;
     const g = S.game;
     if (S.mode === 'puzzle') return puzzleMove(m);
-    const san = g.play(m), st = g.status();
+    const mover = g.turn, san = g.play(m), st = g.status();
+    if (S.mode !== 'online') lcMoved(mover);
     if (S.mode === 'online') {
       const n = S.net; n.pending = true;
       render();
@@ -401,7 +428,7 @@
   }
   function finish(st) {
     S.over = true; S.endInfo = st;
-    if (S.mode === 'single') recordResult('single', st.result, S.my); else if (S.mode === 'local') recordResult('local', st.result);
+    if (S.mode === 'single') st.delta = recordResult('single', st.result, S.my); else if (S.mode === 'local') recordResult('local', st.result);
     render(); endModal(st);
   }
   function endModal(st) {
@@ -410,7 +437,9 @@
     if (st.reason !== 'checkmate') Sound.play(st.result === '1/2-1/2' ? 'draw' : iWon ? 'win' : 'lose');
     if (st.result !== '1/2-1/2' && iWon) setTimeout(confetti, 250);
     modal(box => {
-      box.append(el('h2', '', t.title), el('p', '', t.why || 'Permainan selesai'));
+      let why = t.why || 'Permainan selesai';
+      if (st.delta) why += ` · Rating ${st.delta.after} (${st.delta.after >= st.delta.before ? '+' : ''}${st.delta.after - st.delta.before})`;
+      box.append(el('h2', '', t.title), el('p', '', why));
       const b = el('div', 'btns');
       if (S.mode === 'online') b.appendChild(ibtn('repeat', 'Rematch', 'primary', offerRematch));
       else b.appendChild(btn('Main lagi', 'primary', () => { closeModal(); newGame(); }));
@@ -422,17 +451,19 @@
 
   /* ---------- AI ---------- */
   function aiMove() {
-    S.thinking = true; const tok = ++S.aiToken; render();
-    setTimeout(() => {
+    S.thinking = true; const tok = ++S.aiToken, t0 = Date.now(); render();
+    Engine.best(S.game, S.level).then(m => {
       if (tok !== S.aiToken || S.mode !== 'single') return;
-      const m = ChessAI.bestMove(S.game, S.level);
-      if (tok !== S.aiToken) return;
-      S.thinking = false;
-      if (!m) return;
-      S.game.play(m);
-      const st = S.game.status();
-      if (st.over) finish(st); else render();
-    }, 60);
+      setTimeout(() => {
+        if (tok !== S.aiToken || S.mode !== 'single' || S.over) return;
+        S.thinking = false;
+        if (!m) return;
+        const mover = S.game.turn;
+        S.game.play(m); lcMoved(mover);
+        const st = S.game.status();
+        if (st.over) finish(st); else render();
+      }, Math.max(0, 380 - (Date.now() - t0)));
+    });
   }
 
   /* ---------- puzzle ---------- */
@@ -490,7 +521,8 @@
     const m = S.mode, on = m === 'online';
     const vis = (id, v) => $(id).classList.toggle('hidden', !v);
     vis('#btn-undo', m === 'single' || m === 'local'); vis('#btn-new', m !== 'online'); vis('#btn-hint', m === 'single' || m === 'puzzle');
-    vis('#btn-analysis', m === 'single' || m === 'local'); vis('#btn-draw', on); vis('#btn-resign', on);
+    vis('#btn-analysis', m === 'single' || m === 'local'); vis('#btn-draw', on || m === 'single' || m === 'local'); vis('#btn-resign', on || m === 'single' || m === 'local');
+    if (m !== 'single' && m !== 'local') S.lc = null;
     vis('#btn-skip', m === 'puzzle'); vis('#btn-export', m !== 'puzzle'); vis('#chat', on);
     $('#btn-claim').classList.add('hidden'); $('#draw-offer').classList.add('hidden'); $('#game-conn').classList.add('hidden');
     $('#game-title').textContent = m === 'single' ? 'Lawan Komputer' : m === 'local' ? '2 Pemain (Lokal)' : m === 'online' ? (S.net.room.name || 'Online') : 'Puzzle';
@@ -501,6 +533,7 @@
     S.aiToken++; S.thinking = false;
     S.game = new Game(); S.prevLen = undefined; S.intro = true;
     if (S.mode === 'single') { S.my = opt.color === 'r' ? (Math.random() < .5 ? 'w' : 'b') : opt.color; }
+    lcSetup(S.mode === 'single' ? opt.stc : S.mode === 'local' ? opt.ltc : null);
     setupGameUI(); show('game'); render();
     if (S.mode === 'single' && S.my === 'b') aiMove();
   }
@@ -790,7 +823,8 @@
     });
   }
   seg('#seg-level', 'level'); seg('#seg-tc', 'tc'); seg('#seg-color', 'color'); seg('#seg-ocolor', 'ocolor');
-  document.querySelector('[data-go=local]').addEventListener('click', e => { e.stopPropagation(); startMode('local'); });
+  seg('#seg-stc', 'stc'); seg('#seg-ltc', 'ltc');
+  $('#btn-start-local').onclick = () => startMode('local');
   $('#btn-puzzle').onclick = () => { const list = puzzles(); if (!list.length) return toast('Puzzle belum tersedia'); startPuzzle(nextPuzzleIdx(-1)); };
   $('#btn-start-single').onclick = () => startMode('single');
   $('#btn-leave').onclick = () => leaveGame();
@@ -809,6 +843,7 @@
     S.view = null; vcache = null;
     S.game.undo();
     if (S.mode === 'single' && S.game.turn !== S.my && S.game.history.length) S.game.undo();
+    if (S.lc) S.lc.t = Date.now();
     S.over = false; S.sel = -1; S.hints = []; S.hintMove = null;
     render();
     if (S.mode === 'single' && S.game.turn !== S.my) aiMove();
@@ -817,13 +852,37 @@
   $('#rv-prev').onclick = () => setView((S.view == null ? S.game.history.length : S.view) - 1, true);
   $('#rv-next').onclick = () => { if (S.view != null) setView(S.view + 1, true); };
   $('#rv-last').onclick = () => setView(null, true);
-  $('#btn-resign').onclick = () => modal(box => {
-    box.append(el('h2', '', 'Menyerah?'));
-    const b = el('div', 'btns');
-    b.append(btn('Ya, menyerah', 'danger', () => { closeModal(); guarded(async () => applyRoom(await ChessNet.resign(S.net.id))); }), btn('Batal', 'secondary', closeModal));
-    box.appendChild(b);
-  });
-  $('#btn-draw').onclick = () => guarded(async () => { applyRoom(await ChessNet.draw(S.net.id, 'offer')); toast('Tawaran remis dikirim'); });
+  $('#btn-resign').onclick = () => {
+    if (S.over) return;
+    modal(box => {
+      box.append(el('h2', '', 'Menyerah?'));
+      if (S.mode === 'local') box.append(el('p', '', (S.game.turn === 'w' ? 'Putih' : 'Hitam') + ' (yang sedang jalan) menyerah.'));
+      const b = el('div', 'btns');
+      b.append(btn('Ya, menyerah', 'danger', () => {
+        closeModal();
+        if (S.mode === 'online') guarded(async () => applyRoom(await ChessNet.resign(S.net.id)));
+        else { S.aiToken++; S.thinking = false; finish({ over: true, result: (S.mode === 'single' ? S.my : S.game.turn) === 'w' ? '0-1' : '1-0', reason: 'resign' }); }
+      }), btn('Batal', 'secondary', closeModal));
+      box.appendChild(b);
+    });
+  };
+  $('#btn-draw').onclick = () => {
+    if (S.over) return;
+    if (S.mode === 'online') return guarded(async () => { applyRoom(await ChessNet.draw(S.net.id, 'offer')); toast('Tawaran remis dikirim'); });
+    if (S.mode === 'local') return modal(box => {
+      box.append(el('h2', '', 'Remis?'), el('p', '', 'Kedua pemain setuju mengakhiri game seri.'));
+      const b = el('div', 'btns'); b.append(btn('Setuju remis', 'primary', () => { closeModal(); finish({ over: true, result: '1/2-1/2', reason: 'draw-agreed' }); }), btn('Batal', 'secondary', closeModal)); box.appendChild(b);
+    });
+    if (S.game.history.length < 20) return toast('Komputer menolak remis (masih terlalu awal)');
+    toast('Komputer mempertimbangkan…');
+    const g = S.game;
+    Engine.analyse(g, 3, 500).then(a => {
+      if (S.game !== g || S.over) return;
+      const botScore = S.my === 'w' ? -a.score : a.score;
+      if (botScore <= 25) { S.aiToken++; S.thinking = false; finish({ over: true, result: '1/2-1/2', reason: 'draw-agreed' }); }
+      else toast('Komputer menolak remis');
+    });
+  };
   $('#btn-draw-yes').onclick = () => guarded(async () => applyRoom(await ChessNet.draw(S.net.id, 'accept')));
   $('#btn-draw-no').onclick = () => guarded(async () => applyRoom(await ChessNet.draw(S.net.id, 'decline')));
   $('#btn-claim').onclick = () => guarded(async () => applyRoom(await ChessNet.claim(S.net.id)));
