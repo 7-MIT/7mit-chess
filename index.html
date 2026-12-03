@@ -15,6 +15,7 @@
   <!-- MENU UTAMA -->
   <section id="screen-menu" class="screen active">
     <div class="topbtns">
+      <button class="cpchip" data-go="store" aria-label="ChessPoint"><i data-icon="coins"></i> <b id="cp-bal">0</b> CP</button>
       <button class="js-sound icon-only" aria-label="Suara"></button>
       <button class="js-settings icon-only" aria-label="Pengaturan"><i data-icon="settings"></i></button>
     </div>
@@ -28,6 +29,7 @@
       <button class="big" data-go="online"><span><i data-icon="globe"></i></span> Multiplayer Online<small>Server 7MIT · buat / pilih server / otomatis</small></button>
       <button class="big" id="btn-puzzle"><span><i data-icon="puzzle"></i></span> Puzzle<small>Harian, Rush 3 menit, 160 puzzle &amp; rating</small></button>
       <button class="big" data-go="learn"><span><i data-icon="sparkles"></i></span> Belajar<small>Pelajaran dasar &amp; latihan endgame vs komputer</small></button>
+      <button class="big slim" data-go="store"><span><i data-icon="shopping-bag"></i></span> Toko Skin<small>Tukar ChessPoint dengan bidak, papan &amp; efek</small></button>
       <button class="big slim" data-go="achv"><span><i data-icon="trophy"></i></span> Pencapaian<small>Lencana yang bisa kamu buka</small></button>
       <button class="big slim" data-go="study"><span><i data-icon="book-open"></i></span> Analisis &amp; Arsip<small>Impor PGN/FEN, tinjau game, riwayat</small></button>
       <button class="big slim" data-go="stats"><span><i data-icon="chart-column"></i></span> Statistik<small>Rekor menang/kalah &amp; puzzle selesai</small></button>
@@ -83,10 +85,23 @@
   <!-- BELAJAR -->
   <section id="screen-learn" class="screen">
     <header class="bar"><button class="back" data-go="menu"><i data-icon="chevron-left"></i> Kembali</button><h2>Belajar</h2></header>
-    <div class="card"><h3>Pelajaran</h3><div id="lesson-list" class="rooms"></div></div>
+    <div class="card" id="learn-path"></div>
+    <div class="card"><h3>Pelajaran</h3>
+      <div class="seg wrap" id="seg-lvl"><button data-v="0" class="on">Semua</button><button data-v="1">Pemula</button><button data-v="2">Menengah</button><button data-v="3">Lanjut</button></div>
+      <div id="lesson-list" class="rooms"></div></div>
     <div class="card"><h3>Latihan endgame (lawan komputer)</h3><div id="train-list" class="rooms"></div></div>
     <div class="card"><h3>Pembukaan populer</h3><div id="open-list" class="rooms"></div></div>
     <div class="card"><h3>Alat</h3><div class="btns"><button class="secondary" id="btn-go-coord"><i data-icon="gauge"></i> Latihan koordinat (30 detik)</button><button class="secondary" id="btn-go-editor"><i data-icon="puzzle"></i> Editor posisi</button></div></div>
+  </section>
+
+  <!-- TOKO -->
+  <section id="screen-store" class="screen">
+    <header class="bar"><button class="back" data-go="menu"><i data-icon="chevron-left"></i> Kembali</button><h2>Toko Skin</h2><span class="cpchip static"><i data-icon="coins"></i> <b id="cp-bal2">0</b> CP</span></header>
+    <div class="card" style="max-width:760px">
+      <div class="seg wrap" id="seg-store"><button data-v="pieces" class="on">Bidak</button><button data-v="theme">Papan</button><button data-v="fx">Efek</button><button data-v="frame">Bingkai</button></div>
+      <div id="store-grid" class="storegrid"></div>
+    </div>
+    <div class="card"><h3>Cara dapat ChessPoint</h3><div id="cp-info" class="cpinfo"></div></div>
   </section>
 
   <!-- PENCAPAIAN -->
@@ -127,9 +142,12 @@
       <textarea id="inp-pgn" rows="6" placeholder="Tempel PGN atau FEN di sini…" style="width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.4 ui-monospace,Menlo,monospace;resize:vertical"></textarea>
       <div class="btns two">
         <button class="primary" id="btn-import"><i data-icon="clipboard-paste"></i> Muat &amp; Analisis</button>
-        <button class="secondary" id="btn-file"><i data-icon="download"></i> Buka berkas .pgn</button>
+        <button class="secondary" id="btn-file"><i data-icon="upload"></i> Unggah foto / berkas</button>
       </div>
-      <input type="file" id="inp-file" accept=".pgn,.txt,.fen" hidden>
+      <input type="file" id="inp-file" accept=".pgn,.txt,.fen,image/*" hidden>
+      <input type="file" id="inp-cam" accept="image/*" capture="environment" hidden>
+      <button class="secondary" id="btn-cam"><i data-icon="camera"></i> Foto papan dengan kamera</button>
+      <p class="sub" style="margin:8px 0 12px;font-size:.8rem">Foto/tangkapan layar papan → dikenali otomatis → dikoreksi di editor → dianalisis komputer. Berkas .pgn langsung ditinjau otomatis.</p>
       <button class="secondary" id="btn-board"><i data-icon="gauge"></i> Papan analisis kosong</button>
     </div>
     <div class="card">
@@ -254,6 +272,9 @@
   <div id="toast" class="toast hidden"></div>
 </div>
 <script src="js/icons.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/learn.js"></script>
+<script src="js/recog.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/chess.js"></script>
 <script src="js/ai.js"></script>

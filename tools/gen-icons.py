@@ -3,7 +3,7 @@ import re, json, urllib.request, os
 names = ['bot','users','globe','chevron-left','chevron-right','zap','refresh-cw','undo-2','arrow-up-down','handshake','flag',
  'trophy','rotate-ccw','dices','swords','wifi-off','chess-knight','settings','volume-2','volume-off','skip-back','skip-forward',
  'lightbulb','copy','download','puzzle','chart-column','message-circle','send','link','repeat','share-2','x','check','book-open',
- 'activity','eye','gauge','keyboard','sparkles','circle-help','clipboard-paste']
+ 'activity','eye','gauge','keyboard','sparkles','circle-help','clipboard-paste','shopping-bag','coins','upload','image','graduation-cap','lock','star','crown','camera','languages']
 icons = {}
 for n in names:
     try:

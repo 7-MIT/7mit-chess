@@ -7,7 +7,10 @@ Game catur web statis (tanpa build, bisa dipasang sebagai PWA). Buka `index.html
 - **2 Pemain Lokal** – satu perangkat, jam catur opsional, papan bisa berputar otomatis.
 - **Online (server.7mit / Supabase)** – cari lawan otomatis, buat server (publik/privat + kode), pilih dari daftar, tonton game orang lain. Jam dihitung di server, tawaran remis, takeback, menyerah, klaim menang saat lawan terputus, chat + pesan cepat, rematch, tautan undangan `?join=KODE`, rating Elo, lanjut setelah reload.
 - **Puzzle** – 160 puzzle mat 1–2 langkah (diverifikasi engine), rating puzzle, Puzzle Harian + streak, Puzzle Rush (3 menit, 3 nyawa).
-- **Belajar** – 9 pelajaran dasar (papan di-set dengan panah) dan 5 latihan endgame melawan komputer (K+Q, K+R, dua benteng, dua gajah, Lucena).
+- **Belajar adaptif** – 26 pelajaran (3 tingkat, 6 topik) + bank soal (papan & pilihan ganda, tingkat 1–5, diverifikasi engine). Tes penempatan, latihan adaptif yang menyesuaikan skor & topik terlemahmu, rekomendasi pelajaran berikutnya, plus 5 latihan endgame vs komputer.
+- **ChessPoint & Toko Skin** – poin didapat dari menang/remis/puzzle/belajar, dihitung adaptif (kekuatan lawan vs ratingmu, streak, bonus underdog, pengurang farming & batas harian). Tukar dengan skin bidak, tema papan, efek, dan bingkai.
+- **Analisis foto/berkas** – unggah/foto papan (atur area papan → pengenalan bidak → koreksi di editor → komputer menganalisis otomatis) atau berkas PGN/FEN (langsung ditinjau).
+- **12 bahasa** di Pengaturan.
 - **Analisis & Arsip** – impor PGN/FEN/berkas `.pgn`, papan analisis bebas, riwayat 50 game terakhir, **Tinjauan Game** (klasifikasi langkah, akurasi, grafik evaluasi, langkah terbaik).
 - **Pencapaian** – 19 lencana.
 
@@ -21,4 +24,4 @@ Pintasan: `←/→/Home/End` tinjau, `F` putar, `M` suara, `U` undo, `H` petunju
 Backend: tabel `chess_*` dan fungsi `chess_*` di project Supabase `server_7mit` (RLS aktif; penulisan lewat RPC yang memeriksa giliran & kursi pemain).
 
 ## Batasan
-Legalitas langkah online dipercaya dari klien (server memeriksa giliran, kursi, dan jam). Tingkat Elo bot dan tinjauan game adalah perkiraan dari engine ringan. Tidak ada Chess960 atau multi-bahasa.
+Legalitas langkah online dipercaya dari klien (server memeriksa giliran, kursi, dan jam). Tingkat Elo bot dan tinjauan game adalah perkiraan dari engine ringan. Tidak ada Chess960. Terjemahan mencakup UI statis; teks dinamis tertentu tetap Indonesia, dan materi pelajaran hanya tersedia Indonesia/Inggris. ChessPoint tersimpan di perangkat (bisa dimanipulasi, bukan ekonomi server). Pengenalan foto bersifat perkiraan (terbaik untuk tangkapan layar set bidak standar) — selalu periksa hasilnya.

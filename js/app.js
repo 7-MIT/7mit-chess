@@ -13,24 +13,26 @@
     repetition: 'Pengulangan posisi 3x', resign: 'Menyerah', left: 'Lawan meninggalkan game',
     'draw-agreed': 'Remis disepakati', abandon: 'Lawan terputus', timeout: 'Waktu habis'
   };
-  const THEMES = { green: ['#eeeed2', '#769656'], brown: ['#e8d9b8', '#a47c55'], blue: ['#dee3e6', '#7b9bb5'], purple: ['#ece8f4', '#8877b7'], gray: ['#e4e4e4', '#8f8f8f'] };
+  const THEMES = { green: ['#eeeed2', '#769656'], brown: ['#e8d9b8', '#a47c55'], blue: ['#dee3e6', '#7b9bb5'], purple: ['#ece8f4', '#8877b7'], gray: ['#e4e4e4', '#8f8f8f'], ocean: ['#dbe9f4', '#3b7ea1'], sunset: ['#ffe2c2', '#e07a5f'], mint: ['#e6f7ee', '#4fb286'], midnight: ['#8b93b5', '#2c3157'], candy: ['#ffe0f0', '#e56bb0'], marble: ['#f4f1ea', '#9c8f7a'], lava: ['#f5d0b0', '#b5412b'], forest: ['#dfe8cf', '#4a6b3a'], royal: ['#f6e7b4', '#b88a1e'] };
   const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- penyimpanan: pengaturan & statistik ---------- */
   function jget(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
   function jset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
-  const settings = Object.assign({ theme: 'green', coords: true, hints: true, autoq: false, anim: true, premove: true, pieces: 'classic', figurine: false, autoflip: false, light: false, lastmv: true, haptic: true, blind: false, size: 'm' }, jget('chess7_settings', {}));
+  const settings = Object.assign({ theme: 'green', coords: true, hints: true, autoq: false, anim: true, premove: true, pieces: 'classic', figurine: false, autoflip: false, light: false, lastmv: true, haptic: true, blind: false, size: 'm', fx: '', frame: '' }, jget('chess7_settings', {}));
   function applySettings() {
     document.body.dataset.theme = THEMES[settings.theme] ? settings.theme : 'green';
     document.body.classList.toggle('nocoords', !settings.coords);
     document.body.classList.toggle('noanim', !settings.anim);
     document.body.dataset.pieces = settings.pieces || 'classic';
+    document.body.dataset.frame = settings.frame || '';
     document.body.dataset.ui = settings.light ? 'light' : 'dark'; document.body.dataset.size = settings.size || 'm';
     document.body.classList.toggle('blind', !!settings.blind); document.body.classList.toggle('nolast', !settings.lastmv);
     jset('chess7_settings', settings);
   }
   const animOn = () => settings.anim && !REDUCED;
-  const stats = Object.assign({ single: { w: 0, l: 0, d: 0 }, online: { w: 0, l: 0, d: 0 }, local: { n: 0 }, puzzles: [], rating: { single: 800, online: 800, puzzle: 800 }, ach: [], train: [], beat: {}, flags: {}, daily: { day: 0, streak: 0 }, rush: 0, hist: {}, coord: 0 }, jget('chess7_stats', {}));
+  const stats = Object.assign({ single: { w: 0, l: 0, d: 0 }, online: { w: 0, l: 0, d: 0 }, local: { n: 0 }, puzzles: [], rating: { single: 800, online: 800, puzzle: 800 }, ach: [], train: [], beat: {}, flags: {}, daily: { day: 0, streak: 0 }, rush: 0, hist: {}, coord: 0, cp: 0, cpTotal: 0, owned: {}, cpLog: [], cpDay: { day: 0, n: 0 }, streak: 0, recent: [], learn: {} }, jget('chess7_stats', {}));
+  stats.learn = Object.assign({ lv: 0, elo: 600, topics: {}, done: {}, seen: {}, placed: false }, stats.learn);
   stats.rating = Object.assign({ single: 800, online: 800, puzzle: 800 }, stats.rating);
   function updRating(kind, oppElo, score) {
     const r = stats.rating[kind], e = 1 / (1 + Math.pow(10, (oppElo - r) / 400)), k = r < 1200 ? 32 : 24;
@@ -70,7 +72,8 @@
     if (name === 'puzzle') renderPuzzleHub();
     if (name === 'learn') renderLearn();
     if (name === 'achv') renderAch();
-    if (name === 'menu') updateResume();
+    if (name === 'menu') { updateResume(); updateChip(); }
+    if (name === 'store') renderStore();
     if (name === 'coord') coordReset();
     if (name === 'editor') editorInit();
   }
@@ -168,7 +171,7 @@
     an.onfinish = an.oncancel = () => { b.style.zIndex = ''; };
   }
   function animateMove(m) {
-    slide(m.from, m.to);
+    slide(m.from, m.to); fxMove(m);
     if (m.castle) m.castle === 'K' ? slide(m.from + 3, m.from + 1) : slide(m.from - 4, m.from - 1);
     if (m.captured) {
       const at = sqEl(m.enpassant ? m.to + (isWhite(m.piece) ? 8 : -8) : m.to);
@@ -182,10 +185,11 @@
   function confetti() {
     if (!animOn()) return;
     const box = el('div', 'confetti'); document.body.appendChild(box);
-    const colors = ['#6c8cff', '#4fd1a1', '#ffd60a', '#ff6b6b', '#fff'];
+    const colors = settings.fx === 'royal' ? ['#ffd86b', '#f0a93a', '#fff3c4'] : ['#6c8cff', '#4fd1a1', '#ffd60a', '#ff6b6b', '#fff'];
     for (let i = 0; i < 70; i++) {
-      const p = el('i', 'cf'); p.style.left = Math.random() * 100 + '%'; p.style.background = colors[i % colors.length];
+      const p = el('i', 'cf'); if (settings.fx === 'royal') { p.textContent = ['♛', '♞', '♜', '♝', '♚'][i % 5]; p.style.cssText += ';width:auto;height:auto;background:none;font-size:20px;line-height:1;'; } p.style.left = Math.random() * 100 + '%'; p.style.background = colors[i % colors.length];
       box.appendChild(p);
+      if (settings.fx === 'royal') p.style.background = 'none', p.style.color = colors[i % colors.length];
       p.animate([{ transform: 'translateY(-10vh) rotate(0)', opacity: 1 }, { transform: `translate(${(Math.random() - .5) * 200}px, 105vh) rotate(${Math.random() * 900}deg)`, opacity: .9 }],
         { duration: 1800 + Math.random() * 1600, delay: Math.random() * 500, easing: 'cubic-bezier(.3,.1,.6,1)', fill: 'forwards' });
     }
@@ -299,6 +303,7 @@
   function renderStatus() {
     const st = $('#status'), g = S.game;
     st.classList.toggle('end', S.over);
+    if (S.mode === 'puzzle' && S.puz.quiz) { st.textContent = S.over ? '✓' : (S.my === 'w' ? T('Putih', 'White') : T('Hitam', 'Black')) + T(' jalan — temukan langkah terbaik', ' to move — find the best move'); return; }
     if (S.mode === 'puzzle') {
       st.textContent = S.over ? 'Puzzle selesai!' : `${S.my === 'w' ? 'Putih' : 'Hitam'} jalan — mat dalam ${S.puz.remaining}`;
       return;
@@ -377,6 +382,7 @@
   }
   function doHint() {
     if (!canMove()) return;
+    if (S.mode === 'puzzle' && S.puz.quiz) { S.puz.hinted = true; toast(T('Petunjuk: ', 'Hint: ') + tx(S.puz.quiz.h)); return; }
     if (S.mode === 'puzzle') {
       S.puz.hinted = true;
       const ms = ChessAI.matingMoves(S.game.pos, S.puz.remaining);
@@ -514,6 +520,7 @@
     render(); endModal(st);
   }
   function endModal(st) {
+    awardGame(st);
     saveHistory(st);
     const t = resultText(st.result, st.reason);
     const spec = S.mode === 'online' && S.net && S.net.spectator;
@@ -523,6 +530,7 @@
     modal(box => {
       let why = t.why || 'Permainan selesai';
       if (st.delta) why += ` · Rating ${st.delta.after} (${st.delta.after >= st.delta.before ? '+' : ''}${st.delta.after - st.delta.before})`;
+      if (st.cp) why += ` · +${st.cp} ChessPoint` + (st.cpWhy && st.cpWhy.length ? ` (${st.cpWhy.join(', ')})` : '');
       box.append(el('h2', '', t.title), el('p', '', why));
       const b = el('div', 'btns');
       if (S.mode === 'online') { if (!spec) b.appendChild(ibtn('repeat', 'Rematch', 'primary', offerRematch)); }
@@ -571,6 +579,7 @@
     show('game'); render();
   }
   function puzzleMove(m) {
+    if (S.puz.quiz) return quizMove(m);
     const pz = S.puz, pos = S.game.pos;
     if (!ChessAI.matesWith(pos, m, pz.remaining)) {
       Sound.play('illegal');
@@ -598,6 +607,9 @@
     if (!stats.puzzles.includes(id)) stats.puzzles.push(id);
     let dnote = '';
     if (pz.daily) { const day = Math.floor(Date.now() / 864e5); if (stats.daily.day !== day) { stats.daily.streak = stats.daily.day === day - 1 ? stats.daily.streak + 1 : 1; stats.daily.day = day; } dnote = ` Streak harian: ${stats.daily.streak} hari.`; }
+    const pcp = Math.round((4 + 2 * pz.p.n + (pz.p.n === 2 ? 2 : 0)) * clamp(Math.pow(2, ((pz.p.n === 1 ? 900 : 1300) - stats.rating.puzzle) / 400), .5, 2) * (pz.rated ? 1 : .2) * (pz.hinted ? .5 : 1) * (pz.failed ? .7 : 1) * dayMult()) + (pz.daily ? 8 + Math.min(20, stats.daily.streak * 2) : 0);
+    const gotp = grantCP(pcp, '', true);
+    if (gotp) dnote += ` +${gotp} ChessPoint.`;
     jset('chess7_stats', stats); checkAch();
     render();
     setTimeout(() => {
@@ -699,6 +711,9 @@
         sw.onclick = () => { set(!get()); sw.classList.toggle('on', get()); };
         r.appendChild(sw); box.appendChild(r);
       };
+      const lr = el('div', 'setrow'); lr.appendChild(el('span', '', 'Bahasa'));
+      const sel = el('select', 'langsel'); for (const [k, n] of I18n.LANGS) { const o = el('option', '', n); o.value = k; if (k === I18n.lang) o.selected = true; sel.appendChild(o); }
+      sel.onchange = () => I18n.setLang(sel.value); lr.appendChild(sel); box.appendChild(lr);
       row('Suara', () => Sound.enabled, v => { Sound.enabled = v; syncSoundBtns(); Sound.play('move'); });
       const vr = el('div', 'setrow'); vr.appendChild(el('span', '', 'Volume'));
       const rg = el('input', 'range'); rg.type = 'range'; rg.min = 0; rg.max = 100; rg.value = Math.round(Sound.volume * 100);
@@ -723,6 +738,7 @@
       box.appendChild(el('div', 'setrow')).append(el('span', '', 'Tema papan'));
       const th = el('div', 'themes');
       for (const [k, [l, d]] of Object.entries(THEMES)) {
+        if (!ownsTheme(k)) continue;
         const b = el('button', settings.theme === k ? 'on' : ''); b.setAttribute('aria-label', k);
         for (const c of [l, d, d, l]) { const i = el('i'); i.style.background = c; b.appendChild(i); }
         b.onclick = () => { settings.theme = k; applySettings(); $$('.themes button').forEach(x => x.classList.toggle('on', x === b)); };
@@ -731,7 +747,7 @@
       box.appendChild(th);
       box.appendChild(el('div', 'setrow')).append(el('span', '', 'Gaya bidak'));
       const ps = el('div', 'pieceset');
-      for (const [k, label] of [['classic', 'Klasik'], ['flat', 'Datar'], ['contrast', 'Kontras'], ['neon', 'Neon'], ['wood', 'Kayu']]) {
+      for (const [k, label] of pieceList()) {
         const b = el('button', settings.pieces === k ? 'on' : ''); b.dataset.pieces = k;
         const pv = el('span', 'pv'); pv.innerHTML = `<span class="pc w" style="font-size:1.6rem;position:static">♞\uFE0E</span><span class="pc b" style="font-size:1.6rem;position:static">♞\uFE0E</span>`;
         pv.style.display = 'inline-flex'; b.append(pv, el('small', '', label));
@@ -1009,7 +1025,7 @@
     if (S.game.history.length && !S.over) modal(box => { box.append(el('h2', '', 'Mulai game baru?')); const b = el('div', 'btns'); b.append(btn('Ya', 'primary', () => { closeModal(); newGame(); }), btn('Batal', 'secondary', closeModal)); box.appendChild(b); });
     else newGame();
   };
-  $('#btn-skip').onclick = () => startPuzzle(nextPuzzleIdx(S.puz.idx));
+  $('#btn-skip').onclick = () => (S.puz.quiz ? quizSkip() : startPuzzle(nextPuzzleIdx(S.puz.idx)));
   $('#btn-hint').onclick = doHint;
   $('#btn-analysis').onclick = () => { S.analysis = !S.analysis; render(); };
   $('#btn-export').onclick = openExport;
@@ -1052,6 +1068,7 @@
   function rushEnd() {
     const r = S.rush; if (!r || S.rushDone) return; S.rushDone = true; S.over = true; $('#game-title').classList.remove('rush');
     const best = r.score > stats.rush; if (best) stats.rush = r.score; jset('chess7_stats', stats); checkAch();
+    grantCP((r.score * 2 + (best && r.score ? 15 : 0)) * dayMult(), T('Puzzle Rush', 'Puzzle Rush'));
     Sound.play(r.score >= 5 ? 'win' : 'draw'); if (best && r.score) confetti();
     modal(box => {
       box.append(el('h2', '', `Rush selesai: ${r.score} puzzle`), el('p', '', best && r.score ? 'Rekor baru!' : `Rekor kamu: ${stats.rush}`));
@@ -1131,11 +1148,15 @@
     { id: 'edi', n: 'Penyusun posisi', d: 'Pakai editor posisi', ok: () => !!stats.flags.editor },
     { id: 'op5', n: 'Ahli pembukaan', d: 'Pelajari 5 pembukaan', ok: () => Object.keys(stats.flags.opens || {}).length >= 5 },
     { id: 'hq', n: 'Underdog', d: 'Menang dengan handikap Ratu', ok: () => !!stats.flags.handi_q },
+    { id: 'buy1', n: 'Kolektor skin', d: 'Beli skin pertama di toko', ok: () => (stats.flags.bought || 0) >= 1 },
+    { id: 'cp500', n: 'Kaya raya', d: 'Kumpulkan total 500 ChessPoint', ok: () => stats.cpTotal >= 500 },
+    { id: 'plc', n: 'Murid teladan', d: 'Selesaikan tes penempatan belajar', ok: () => stats.learn.placed },
+    { id: 'les10', n: 'Rajin belajar', d: 'Selesaikan 10 pelajaran', ok: () => Object.keys(stats.learn.done).length >= 10 },
     { id: 'imp', n: 'Kolektor', d: 'Impor PGN/FEN', ok: () => !!stats.flags.imported }
   ];
   function checkAch() {
     let any = false;
-    for (const a of ACH) if (!stats.ach.includes(a.id) && a.ok()) { stats.ach.push(a.id); any = true; setTimeout(() => { toast('🏆 Pencapaian: ' + a.n); Sound.play('notify'); }, 600); }
+    for (const a of ACH) if (!stats.ach.includes(a.id) && a.ok()) { stats.ach.push(a.id); any = true; grantCP(25, '', true); setTimeout(() => { toast('🏆 Pencapaian: ' + a.n); Sound.play('notify'); }, 600); }
     if (any) jset('chess7_stats', stats);
   }
   function renderAch() {
@@ -1202,7 +1223,7 @@
   $('#btn-import').onclick = () => importText($('#inp-pgn').value);
   $('#btn-board').onclick = () => startStudy(new Game(), {});
   $('#btn-file').onclick = () => $('#inp-file').click();
-  $('#inp-file').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { $('#inp-pgn').value = r.result; importText(String(r.result)); }; r.readAsText(f); e.target.value = ''; };
+  $('#inp-file').onchange = e => { const f = e.target.files[0]; if (!f) return; e.target.value = ''; if (/^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name)) return openPhoto(f); const r = new FileReader(); r.onload = () => { $('#inp-pgn').value = r.result; importText(String(r.result)); if (S.study && S.game.history.length >= 2) setTimeout(openReview, 400); }; r.readAsText(f); };
 
   /* ---------- arsip game ---------- */
   function saveHistory(st) {
@@ -1500,7 +1521,7 @@
     const left = Math.max(0, Math.ceil((CO.end - Date.now()) / 1000)); $('#co-time').textContent = left;
     if (left <= 0 || !$('#screen-coord').classList.contains('active')) {
       CO.run = false; if (left > 0) return;
-      const best = CO.score > stats.coord; if (best) stats.coord = CO.score; jset('chess7_stats', stats); checkAch();
+      const best = CO.score > stats.coord; if (best) stats.coord = CO.score; jset('chess7_stats', stats); checkAch(); grantCP(Math.floor(CO.score / 4) * dayMult(), T('koordinat', 'coordinates'));
       toast(`Waktu habis! Skor ${CO.score}` + (best ? ' — rekor baru!' : '')); Sound.play(best ? 'win' : 'draw'); $('#co-best').textContent = `Rekor: ${stats.coord}`;
     }
   }, 250);
@@ -1544,7 +1565,7 @@
   seg('#seg-eturn', 'eturn');
   $('#ed-start').onclick = () => { edSet(Chess.START_FEN); edRender(); };
   $('#ed-clear').onclick = () => { ED.b = Array(64).fill(''); edRender(); };
-  $('#ed-analyse').onclick = () => { const v = edValidated(); if (v) startStudy(v.game, {}, [], 'Editor posisi'); };
+  $('#ed-analyse').onclick = () => { const v = edValidated(); if (!v) return; const ph = ED.fromPhoto; ED.fromPhoto = false; startStudy(v.game, {}, [], ph ? T('Analisis foto', 'Photo analysis') : 'Editor posisi'); if (ph || true) autoAnalyse(); };
   $('#ed-play').onclick = () => {
     const v = edValidated(); if (!v) return;
     if (!v.game.legalMoves().length) return toast('Posisi sudah berakhir (tidak ada langkah legal)');
@@ -1584,11 +1605,359 @@
     });
   }
   const _rl = renderLearn;
-  renderLearn = function () { _rl(); const O = $('#open-list'); O.textContent = ''; OPENINGS.forEach((o, i) => { const row = el('div', 'room'), g = el('div', 'grow'); g.append(el('b', '', o.n), el('small', '', (o.side === 'w' ? '♔ Putih' : '♚ Hitam') + ' · ' + o.m.split(' ').length + ' ply')); row.append(g, btn('Pelajari', 'mini', () => openOpening(i))); O.appendChild(row); }); };
+  renderLearn = function () { _rl(); renderPath(); renderLessons(); const O = $('#open-list'); O.textContent = ''; OPENINGS.forEach((o, i) => { const row = el('div', 'room'), g = el('div', 'grow'); g.append(el('b', '', o.n), el('small', '', (o.side === 'w' ? '♔ Putih' : '♚ Hitam') + ' · ' + o.m.split(' ').length + ' ply')); row.append(g, btn('Pelajari', 'mini', () => openOpening(i))); O.appendChild(row); }); };
+
+
+  /* =====================================================================
+     Batch 7: belajar adaptif, ChessPoint, toko skin, analisis foto/berkas
+     ===================================================================== */
+  const T = (a, b) => (I18n.lang === 'id' ? a : b);
+  const tx = a => (Array.isArray(a) ? (I18n.lang === 'id' ? a[0] : (a[1] || a[0])) : a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const LV_NAME = { 1: ['Pemula', 'Beginner'], 2: ['Menengah', 'Intermediate'], 3: ['Lanjut', 'Advanced'] };
+
+  /* ---------- ChessPoint ---------- */
+  const dayKey = () => Math.floor(Date.now() / 864e5);
+  function dayMult() {
+    if (stats.cpDay.day !== dayKey()) stats.cpDay = { day: dayKey(), n: 0 };
+    const n = stats.cpDay.n; return n < 150 ? 1 : n < 300 ? .5 : .25;
+  }
+  function grantCP(n, why, quiet) {
+    n = Math.round(n); if (n <= 0) return 0;
+    if (stats.cpDay.day !== dayKey()) stats.cpDay = { day: dayKey(), n: 0 };
+    stats.cp += n; stats.cpTotal += n; stats.cpDay.n += n;
+    stats.cpLog.unshift({ t: Date.now(), n, w: why || '' }); stats.cpLog = stats.cpLog.slice(0, 30);
+    jset('chess7_stats', stats); updateChip();
+    if (!quiet) toast(`+${n} ChessPoint${why ? ' · ' + why : ''}`);
+    return n;
+  }
+  function updateChip() { for (const id of ['#cp-bal', '#cp-bal2']) { const e = $(id); if (e) e.textContent = stats.cp; } }
+  function awardGame(st) {
+    if (st.cp != null) return;
+    st.cp = 0; st.cpWhy = [];
+    if (S.study || S.mode === 'puzzle' || (S.mode === 'online' && S.net && S.net.spectator)) return;
+    const g = S.game, plies = g.history.length; if (plies < 4) return;
+    const draw = st.result === '1/2-1/2', won = !draw && (S.mode === 'local' || (st.result === '1-0') === (S.my === 'w'));
+    const why = st.cpWhy; let amt = 0;
+    const lf = clamp(plies / 30, .5, 1.2);
+    if (S.mode === 'local') { amt = 3; }
+    else if (S.mode === 'single' && S.train) {
+      if (won && !S.train.custom && !stats.train.includes(S.train.id)) { amt = 12; why.push(T('latihan baru selesai', 'new drill cleared')); }
+    } else if (S.mode === 'single') {
+      const bot = BOTS[S.level].elo, myR = st.delta ? st.delta.before : stats.rating.single;
+      const f = clamp(Math.pow(2, (bot - myR) / 400), .35, 3);
+      if (won) amt = 24 * f * lf; else if (draw) amt = 9 * f * lf; else if (plies >= 16) amt = Math.min(6, 2 + f * 2);
+      if (f > 1.2 && (won || draw)) why.push(T('lawan lebih kuat ×', 'stronger opponent ×') + f.toFixed(1)); else if (f < .6) why.push(T('lawan lebih lemah ×', 'weaker opponent ×') + f.toFixed(1));
+      if (won) {
+        stats.streak = (stats.streak || 0) + 1; const sb = Math.min(12, (stats.streak - 1) * 2); if (sb) { amt += sb; why.push(T('streak menang +', 'win streak +') + sb); }
+        if (bot - myR >= 200) { amt += 8; why.push(T('bonus underdog +8', 'underdog bonus +8')); }
+      } else stats.streak = 0;
+      const rec = stats.recent = (stats.recent || []).concat([{ l: S.level, w: won ? 1 : 0 }]).slice(-12);
+      const rep = rec.filter(r => r.l === S.level && r.w).length;
+      if (won && rep > 3) { const m = Math.pow(.75, rep - 3); amt *= m; why.push(T('lawan yang sama terus ×', 'same opponent repeatedly ×') + m.toFixed(2)); }
+      if (S.handi) { amt *= .4; why.push(T('handikap ×0.4', 'handicap ×0.4')); }
+      if (S.lc && won) amt *= 1.1;
+      const rv = g._rv; if (rv && rv.acc && rv.acc[S.my] >= 85 && won) { amt += 6; why.push(T('akurasi tinggi +6', 'high accuracy +6')); }
+    } else if (S.mode === 'online') {
+      const r = S.net.room, opp = (S.my === 'w' ? r.black_rating : r.white_rating) || 800, myR = st.delta ? st.delta.before : stats.rating.online;
+      const f = clamp(Math.pow(2, (opp - myR) / 400), .5, 2.5);
+      if (won) { amt = 32 * f * lf; stats.streak = (stats.streak || 0) + 1; const sb = Math.min(12, (stats.streak - 1) * 2); if (sb) { amt += sb; why.push(T('streak menang +', 'win streak +') + sb); } }
+      else if (draw) amt = 12 * f * lf; else { amt = plies >= 16 ? 6 : 0; stats.streak = 0; }
+      if (f !== 1 && (won || draw)) why.push(T('rating lawan ×', 'opponent rating ×') + f.toFixed(1));
+    }
+    const dm = dayMult(); if (dm < 1) { amt *= dm; why.push(T('batas harian ×', 'daily cap ×') + dm); }
+    amt = Math.round(amt); if (won && amt < 1) amt = 1;
+    st.cp = grantCP(amt, '', true);
+  }
+  function cpInfo() {
+    const box = $('#cp-info'); box.textContent = '';
+    const rows = [
+      ['Menang lawan komputer/online', 'Beat the computer / online', 'Dasar 24–32 × kekuatan lawan vs ratingmu, + streak, + bonus underdog', 'Base 24–32 × opponent strength vs your rating, + streak + underdog bonus'],
+      ['Puzzle & Rush', 'Puzzles & Rush', 'Lebih banyak untuk puzzle yang sulit bagimu; puzzle ulangan jauh lebih sedikit', 'More for puzzles hard for you; repeats pay far less'],
+      ['Belajar', 'Learning', 'Latihan yang pas dengan levelmu dan topik terlemahmu bernilai lebih', 'Exercises matching your level and weakest topics pay more'],
+      ['Pencapaian', 'Achievements', '+25 tiap lencana', '+25 per badge'],
+      ['Batas adaptif', 'Adaptive limits', 'Lawan yang itu-itu saja berkurang; setelah 150/300 CP per hari hasilnya diperkecil', 'Farming one opponent pays less; after 150/300 CP per day gains shrink']
+    ];
+    for (const [a, b, c, d] of rows) { const r = el('div'); r.innerHTML = ''; r.append(el('b', '', T(a, b)), document.createTextNode(' — ' + T(c, d))); box.appendChild(r); }
+    box.appendChild(el('b', '', T('Riwayat terbaru', 'Recent activity')));
+    if (!stats.cpLog.length) box.appendChild(el('span', '', T('Belum ada.', 'Nothing yet.')));
+    stats.cpLog.slice(0, 6).forEach(l => { const r = el('div', 'log'); r.append(el('span', '', new Date(l.t).toLocaleDateString() + (l.w ? ' · ' + l.w : '')), el('b', '', '+' + l.n)); box.appendChild(r); });
+  }
+
+  /* ---------- toko ---------- */
+  const SKINS = [
+    { id: 'classic', t: 'pieces', n: ['Klasik', 'Classic'], p: 0 }, { id: 'flat', t: 'pieces', n: ['Datar', 'Flat'], p: 0 }, { id: 'contrast', t: 'pieces', n: ['Kontras', 'Contrast'], p: 0 },
+    { id: 'neon', t: 'pieces', n: ['Neon', 'Neon'], p: 0 }, { id: 'wood', t: 'pieces', n: ['Kayu', 'Wood'], p: 0 },
+    { id: 'gold', t: 'pieces', n: ['Emas', 'Gold'], p: 120 }, { id: 'ice', t: 'pieces', n: ['Es', 'Ice'], p: 120 }, { id: 'candy', t: 'pieces', n: ['Permen', 'Candy'], p: 130 },
+    { id: 'ruby', t: 'pieces', n: ['Rubi', 'Ruby'], p: 150 }, { id: 'emerald', t: 'pieces', n: ['Zamrud', 'Emerald'], p: 150 }, { id: 'glass', t: 'pieces', n: ['Kaca', 'Glass'], p: 200 },
+    { id: 'shadow', t: 'pieces', n: ['Bayangan', 'Shadow'], p: 200 }, { id: 'matrix', t: 'pieces', n: ['Matrix', 'Matrix'], p: 250 },
+    { id: 'green', t: 'theme', n: ['Hijau', 'Green'], p: 0 }, { id: 'brown', t: 'theme', n: ['Cokelat', 'Brown'], p: 0 }, { id: 'blue', t: 'theme', n: ['Biru', 'Blue'], p: 0 },
+    { id: 'purple', t: 'theme', n: ['Ungu', 'Purple'], p: 0 }, { id: 'gray', t: 'theme', n: ['Abu', 'Gray'], p: 0 },
+    { id: 'ocean', t: 'theme', n: ['Samudra', 'Ocean'], p: 80 }, { id: 'sunset', t: 'theme', n: ['Senja', 'Sunset'], p: 80 }, { id: 'mint', t: 'theme', n: ['Mint', 'Mint'], p: 80 },
+    { id: 'midnight', t: 'theme', n: ['Tengah malam', 'Midnight'], p: 100 }, { id: 'candy', t: 'theme', n: ['Permen', 'Candy'], p: 100 }, { id: 'forest', t: 'theme', n: ['Hutan', 'Forest'], p: 100 },
+    { id: 'marble', t: 'theme', n: ['Marmer', 'Marble'], p: 140 }, { id: 'lava', t: 'theme', n: ['Lava', 'Lava'], p: 140 }, { id: 'royal', t: 'theme', n: ['Kerajaan', 'Royal'], p: 180 },
+    { id: 'none', t: 'fx', n: ['Tanpa efek', 'No effect'], p: 0, d: ['Efek bawaan.', 'Default effects.'] },
+    { id: 'trail', t: 'fx', n: ['Jejak langkah', 'Move trail'], p: 150, d: ['Cahaya mengikuti langkahmu.', 'A glow follows your moves.'] },
+    { id: 'sparkle', t: 'fx', n: ['Percikan', 'Sparkles'], p: 120, d: ['Percikan emas saat menangkap.', 'Golden sparks on captures.'] },
+    { id: 'royal', t: 'fx', n: ['Konfeti kerajaan', 'Royal confetti'], p: 90, d: ['Konfeti ♛♞♜ saat menang.', 'Piece-shaped confetti on wins.'] },
+    { id: 'none', t: 'frame', n: ['Tanpa bingkai', 'No frame'], p: 0 }, { id: 'wood', t: 'frame', n: ['Bingkai kayu', 'Wood frame'], p: 90 },
+    { id: 'gold', t: 'frame', n: ['Bingkai emas', 'Gold frame'], p: 100 }, { id: 'neon', t: 'frame', n: ['Bingkai neon', 'Neon frame'], p: 140 }
+  ];
+  const skinKey = s => s.t + ':' + s.id;
+  const owns = (type, id) => { const s = SKINS.find(x => x.t === type && x.id === id); return !s || s.p === 0 || !!stats.owned[type + ':' + id]; };
+  const ownsTheme = id => owns('theme', id), ownsPieces = id => owns('pieces', id);
+  const pieceList = () => SKINS.filter(s => s.t === 'pieces' && owns('pieces', s.id)).map(s => [s.id, tx(s.n)]);
+  const skinEquipped = s => (s.t === 'pieces' ? settings.pieces === s.id : s.t === 'theme' ? settings.theme === s.id : s.t === 'fx' ? (settings.fx || 'none') === s.id : (settings.frame || 'none') === s.id);
+  function equipSkin(s) {
+    if (s.t === 'pieces') settings.pieces = s.id; else if (s.t === 'theme') settings.theme = s.id; else if (s.t === 'fx') settings.fx = s.id === 'none' ? '' : s.id; else settings.frame = s.id === 'none' ? '' : s.id;
+    applySettings();
+  }
+  let storeTab = 'pieces';
+  function renderStore() {
+    updateChip(); cpInfo();
+    const grid = $('#store-grid'); grid.textContent = '';
+    for (const s of SKINS.filter(x => x.t === storeTab)) {
+      const card = el('div', 'sitem' + (skinEquipped(s) ? ' eq' : '')), prev = el('div', 'sprev');
+      if (s.t === 'theme') { const [l, d] = THEMES[s.id]; for (let i = 0; i < 8; i++) { const c = el('i'); c.style.background = ((i >> 2) + i) % 2 ? d : l; prev.appendChild(c); } }
+      else if (s.t === 'pieces') { prev.style.background = 'var(--dark)'; prev.style.gridTemplateRows = '1fr'; prev.style.gridTemplateColumns = 'repeat(4,1fr)'; for (const [p, c] of [['♞', 'w'], ['♛', 'b'], ['♜', 'w'], ['♝', 'b']]) { const i = el('i'); const pc = el('span', 'pc ' + c, p + '︎'); pc.dataset.demo = s.id; i.appendChild(pc); prev.appendChild(i); } }
+      else { prev.style.display = 'flex'; prev.style.alignItems = 'center'; prev.style.justifyContent = 'center'; prev.style.fontSize = '2rem'; prev.style.background = 'var(--panel2)'; prev.textContent = s.t === 'fx' ? ({ none: '—', trail: '💫', sparkle: '✨', royal: '♛' })[s.id] : ({ none: '—', wood: '🪵', gold: '🥇', neon: '🌈' })[s.id]; }
+      card.append(prev, el('b', '', tx(s.n)));
+      if (s.d) card.appendChild(el('small', '', tx(s.d)));
+      const owned = owns(s.t, s.id);
+      if (!owned) card.appendChild(el('span', 'price', `${s.p} CP`));
+      const b = el('button', skinEquipped(s) ? 'secondary' : owned ? 'primary' : '');
+      b.textContent = skinEquipped(s) ? T('Dipakai ✓', 'Equipped ✓') : owned ? T('Pakai', 'Equip') : T('Beli', 'Buy');
+      b.disabled = skinEquipped(s);
+      b.onclick = () => {
+        if (!owned) {
+          if (stats.cp < s.p) return toast(T(`ChessPoint kurang ${s.p - stats.cp} lagi. Main & belajar untuk mengumpulkan!`, `Need ${s.p - stats.cp} more ChessPoint. Play & learn to earn!`));
+          stats.cp -= s.p; stats.owned[skinKey(s)] = 1; stats.flags.bought = (stats.flags.bought || 0) + 1; jset('chess7_stats', stats); updateChip(); Sound.play('notify');
+          toast(T('Dibeli: ', 'Purchased: ') + tx(s.n)); checkAch();
+        }
+        equipSkin(s); renderStore();
+      };
+      card.appendChild(b); grid.appendChild(card);
+    }
+  }
+  $('#seg-store').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; storeTab = b.dataset.v; $$('#seg-store button').forEach(x => x.classList.toggle('on', x === b)); renderStore(); });
+  /* efek */
+  function fxMove(m) {
+    if (!animOn()) return;
+    if (settings.fx === 'trail') { const a = sqEl(m.from); if (a) { a.classList.add('trailfx'); setTimeout(() => a.classList.remove('trailfx'), 1000); } }
+    if (settings.fx === 'sparkle' && m.captured) {
+      const at = sqEl(m.to); if (!at) return;
+      for (let i = 0; i < 12; i++) { const p = el('i', 'spark-p'); p.style.left = '50%'; p.style.top = '50%'; at.appendChild(p); const a = Math.random() * 6.28, d = 30 + Math.random() * 30; p.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d - 3}px,${Math.sin(a) * d - 3}px) scale(.2)`, opacity: 0 }], { duration: 600 + Math.random() * 300, easing: 'ease-out' }).onfinish = () => p.remove(); }
+    }
+  }
+
+  /* ---------- belajar adaptif ---------- */
+  const LN = () => stats.learn;
+  const lvOf = e => (e < 750 ? 1 : e < 1100 ? 2 : 3);
+  const dOf = e => clamp(1 + Math.floor((e - 400) / 230), 1, 5);
+  const exElo = d => 350 + d * 230;
+  const exById = id => Learn.EX.find(e => e.id === id);
+  const topicName = t => tx(Learn.TOPICS[t]);
+  function tStat(t) { return LN().topics[t] || (LN().topics[t] = { n: 0, ok: 0, r: .5 }); }
+  function recordEx(ex, score) {
+    const L = LN(), exp = 1 / (1 + Math.pow(10, (exElo(ex.d) - L.elo) / 400));
+    L.elo = Math.max(200, Math.round(L.elo + 28 * (score - exp)));
+    const ts = tStat(ex.tp); ts.n++; ts.ok += score; ts.r = ts.r * .7 + score * .3;
+    const seen = L.seen[ex.id] || 0; L.seen[ex.id] = seen + 1; L.lv = lvOf(L.elo);
+    const gain = score * (2 + 2 * ex.d) * clamp(Math.pow(2, (exElo(ex.d) - L.elo) / 500), .6, 1.8) * (seen >= 2 ? .3 : 1) * dayMult();
+    jset('chess7_stats', stats); return grantCP(gain, '', true);
+  }
+  function pickExercise(opt) {
+    opt = opt || {}; const L = LN(), target = dOf(L.elo);
+    const c = Learn.EX.filter(e => (!opt.topic || e.tp === opt.topic) && !(opt.used && opt.used.has(e.id)));
+    const list = (c.length ? c : Learn.EX).map(e => { const ts = L.topics[e.tp], weak = ts ? 1 - ts.r : .5; return [-Math.abs(e.d - target) * 1.2 + weak * 1.5 - (L.seen[e.id] || 0) * .9 + Math.random() * .6, e]; });
+    list.sort((a, b) => b[0] - a[0]); return list[0][1];
+  }
+  function weakestTopic() {
+    const L = LN(); let best = null, bv = 9;
+    for (const t of Object.keys(Learn.TOPICS)) { const ts = L.topics[t]; const v = ts && ts.n ? ts.r : .5; if (v < bv) { bv = v; best = t; } }
+    return best;
+  }
+  function nextLesson() {
+    const L = LN(), lv = L.placed ? L.lv || 1 : 1, undone = Learn.LESSONS.filter(l => !L.done[l.id]);
+    if (!undone.length) return null;
+    const pool = undone.filter(l => l.lv <= lv), use = pool.length ? pool : undone;
+    const minLv = Math.min(...use.map(l => l.lv)), cand = use.filter(l => l.lv === minLv);
+    cand.sort((a, b) => (L.topics[a.tp] ? L.topics[a.tp].r : .5) - (L.topics[b.tp] ? L.topics[b.tp].r : .5)); return cand[0];
+  }
+  let QF = null; // alur latihan aktif
+  function runExercise(ex) { QF.cur = ex; QF.used.add(ex.id); if (ex.q) mcqModal(ex); else startQuizBoard(ex); }
+  function flowTitle() { return QF ? `${QF.n + 1}/${QF.total}` : ''; }
+  function startFlow(kind, total, ids, lesson) {
+    QF = { kind, n: 0, total, ids: ids || null, used: new Set(), ok: 0, cp: 0, lesson: lesson || null, d: 0 };
+    nextInFlow(true);
+  }
+  function nextInFlow(first) {
+    if (!first) QF.n++;
+    if (QF.n >= QF.total) return finishFlow();
+    let ex;
+    if (QF.ids) ex = exById(QF.ids[QF.n]);
+    else if (QF.kind === 'place') { const d = [1, 1, 2, 2, 3, 3, 4, 5][QF.n] || 3; const pool = Learn.EX.filter(e => e.d === d && !QF.used.has(e.id)); ex = pool.length ? pool[Math.floor(Math.random() * pool.length)] : pickExercise({ used: QF.used }); }
+    else ex = pickExercise({ used: QF.used, topic: QF.topic });
+    runExercise(ex);
+  }
+  function finishFlow() {
+    const f = QF; QF = null; if (S.mode === 'puzzle' && S.puz && S.puz.quiz) { S.mode = null; S.puz = null; }
+    const L = LN(); let extra = 0;
+    if (f.kind === 'place') { L.placed = true; L.lv = lvOf(L.elo); extra = grantCP(10, '', true); }
+    if (f.kind === 'lesson' && f.lesson && !L.done[f.lesson.id]) { L.done[f.lesson.id] = 1; extra = grantCP(8 + 4 * f.lesson.lv, '', true); }
+    jset('chess7_stats', stats); checkAch();
+    show('learn');
+    modal(box => {
+      box.append(el('h2', '', f.kind === 'place' ? T('Tes penempatan selesai', 'Placement test complete') : f.kind === 'lesson' ? T('Latihan pelajaran selesai', 'Lesson practice complete') : T('Sesi latihan selesai', 'Practice session complete')));
+      box.append(el('p', '', T(`Benar ${f.ok}/${f.total} · tingkatmu: ${tx(LV_NAME[L.lv || 1])} (skor adaptif ${L.elo}) · +${f.cp + extra} ChessPoint`, `Correct ${f.ok}/${f.total} · your level: ${tx(LV_NAME[L.lv || 1])} (adaptive score ${L.elo}) · +${f.cp + extra} ChessPoint`)));
+      const nl = nextLesson(), b = el('div', 'btns');
+      if (nl) b.appendChild(btn(T('Pelajaran rekomendasi: ', 'Recommended lesson: ') + tx(nl.t), 'primary', () => { closeModal(); openLessonN(nl.id); }));
+      b.append(btn(T('Latihan lagi', 'Practice again'), 'secondary', () => { closeModal(); startFlow('adapt', 5); }), btn(T('Tutup', 'Close'), 'secondary', closeModal));
+      box.appendChild(b);
+    });
+    renderLearn();
+  }
+  function exDone(ex, score) {
+    const gained = recordEx(ex, score); QF.cp += gained; if (score >= 1) QF.ok++; else if (score > 0) QF.ok += .5;
+    modal(box => {
+      box.append(el('h2', '', score >= 1 ? T('Benar! 🎉', 'Correct! 🎉') : score > 0 ? T('Hampir — benar dengan bantuan', 'Close — solved with help') : T('Belum tepat', 'Not quite')), el('p', '', tx(ex.w)));
+      box.append(el('p', '', `${topicName(ex.tp)} · ${T('tingkat', 'level')} ${ex.d}/5 · ${T('skor adaptif', 'adaptive score')} ${LN().elo}` + (gained ? ` · +${gained} CP` : '')));
+      const b = el('div', 'btns');
+      const last = QF.n + 1 >= QF.total;
+      b.appendChild(btn(last ? T('Selesai', 'Finish') : T('Soal berikutnya', 'Next question'), 'primary', () => { closeModal(); nextInFlow(); }));
+      if (ex.fen) b.appendChild(btn(T('Lihat papan', 'View board'), 'secondary', closeModal));
+      box.appendChild(b);
+    });
+  }
+  function mcqModal(ex) {
+    const order = ex.o[0].map((_, i) => i).sort(() => Math.random() - .5);
+    modal(box => {
+      box.style.textAlign = 'left';
+      box.append(el('small', '', `${topicName(ex.tp)} · ${T('tingkat', 'level')} ${ex.d}/5 · ${flowTitle()}`), el('h2', '', tx(ex.q)));
+      let done = false;
+      order.forEach(i => {
+        const b = el('button', 'optbtn', ex.o[I18n.lang === 'id' ? 0 : 1][i]);
+        b.onclick = () => { if (done) return; done = true; const ok = i === ex.c; b.classList.add(ok ? 'good' : 'bad'); setTimeout(() => exDone(ex, ok ? 1 : 0), 650); };
+        box.appendChild(b);
+      });
+    });
+  }
+  function startQuizBoard(ex) {
+    S.rush = null; S.mode = 'puzzle'; S.aiToken++; S.thinking = false; S.customFen = null; S.train = null;
+    S.game = new Game(ex.fen); S.my = S.game.turn; S.prevLen = undefined; S.intro = true;
+    S.puz = { idx: -1, p: { id: 'Q', n: 1, side: S.my }, remaining: 1, locked: false, daily: false, rated: false, failed: false, hinted: false, quiz: ex, tries: 0 };
+    setupGameUI(); $('#game-title').textContent = `${T('Latihan', 'Drill')} ${flowTitle()} · ${topicName(ex.tp)}`;
+    show('game'); render(); toast(T('Temukan langkah terbaik untuk ', 'Find the best move for ') + (S.my === 'w' ? T('Putih', 'White') : T('Hitam', 'Black')));
+  }
+  const nrm = s => s.replace(/[+#!?]+/g, '');
+  function quizMove(m) {
+    const pz = S.puz, ex = pz.quiz, san = S.game.san(m), ok = ex.ans.some(a => nrm(a) === nrm(san));
+    if (ok) {
+      S.game.play(m); S.over = true; S.endInfo = { over: true, result: null, reason: null }; render();
+      setTimeout(() => exDone(ex, pz.tries === 0 && !pz.hinted ? 1 : .5), 500); return;
+    }
+    pz.tries++; Sound.play('illegal'); boardEl.classList.remove('shake'); void boardEl.offsetWidth; boardEl.classList.add('shake');
+    if (pz.tries === 2) toast(T('Petunjuk: ', 'Hint: ') + tx(ex.h)); else toast(T('Belum tepat — coba lagi', 'Not quite — try again'));
+    if (pz.tries >= 3) {
+      const mv = S.game.legalMoves().find(x => ex.ans.some(a => nrm(a) === nrm(S.game.san(x))));
+      if (mv) { S.arrows = [{ from: mv.from, to: mv.to }]; }
+      S.over = true; S.endInfo = { over: true, result: null, reason: null }; render(); setTimeout(() => exDone(ex, 0), 900); return;
+    }
+    render();
+  }
+  function quizSkip() { const ex = S.puz.quiz; const mv = S.game.legalMoves().find(x => ex.ans.some(a => nrm(a) === nrm(S.game.san(x)))); if (mv) S.arrows = [{ from: mv.from, to: mv.to }]; S.over = true; S.endInfo = { over: true, result: null, reason: null }; render(); setTimeout(() => exDone(ex, 0), 700); }
+
+  function renderPath() {
+    const box = $('#learn-path'), L = LN(); box.textContent = '';
+    const total = Learn.LESSONS.length, done = Object.keys(L.done).length;
+    const top = el('div', 'row'); top.append(el('h3', '', T('Jalur belajarmu', 'Your learning path')), L.placed ? el('span', 'lvbadge', `${tx(LV_NAME[L.lv || 1])} · ${L.elo}`) : el('span', 'pill', T('Belum dites', 'Not placed')));
+    box.appendChild(top);
+    box.appendChild(el('p', 'sub', T(`${done}/${total} pelajaran selesai. Latihan menyesuaikan tingkat & topik terlemahmu secara otomatis.`, `${done}/${total} lessons done. Exercises adapt to your level and weakest topic automatically.`))).style.textAlign = 'left';
+    const ms = el('div', 'mastery');
+    for (const t of Object.keys(Learn.TOPICS)) { const ts = L.topics[t], pct = ts && ts.n ? Math.round(ts.r * 100) : 0; const r = el('div'); const bar = el('i'); const fill = el('b'); fill.style.width = pct + '%'; bar.appendChild(fill); r.append(el('span', '', topicName(t)), bar, el('span', '', ts && ts.n ? pct + '%' : '—')); ms.appendChild(r); }
+    box.appendChild(ms);
+    const b = el('div', 'btns');
+    if (!L.placed) b.appendChild(ibtn('graduation-cap', T('Tes penempatan (8 soal)', 'Placement test (8 questions)'), 'primary', () => startFlow('place', 8)));
+    else b.appendChild(ibtn('graduation-cap', T('Latihan adaptif (5 soal)', 'Adaptive practice (5 questions)'), 'primary', () => startFlow('adapt', 5)));
+    const wt = weakestTopic();
+    if (L.placed && wt && (L.topics[wt] || {}).n) b.appendChild(ibtn('activity', T('Latih kelemahan: ', 'Drill weakness: ') + topicName(wt), 'secondary', () => { startFlow('adapt', 5); }));
+    const nl = nextLesson(); if (nl) b.appendChild(ibtn('book-open', T('Rekomendasi: ', 'Recommended: ') + tx(nl.t), 'secondary', () => openLessonN(nl.id)));
+    if (L.placed) b.appendChild(btn(T('Ulangi tes penempatan', 'Retake placement test'), 'secondary', () => startFlow('place', 8)));
+    box.appendChild(b);
+  }
+  let lvFilter = 0;
+  function renderLessons() {
+    const box = $('#lesson-list'), L = LN(); box.textContent = '';
+    for (const l of Learn.LESSONS.filter(x => !lvFilter || x.lv === lvFilter)) {
+      const row = el('div', 'room lessonrow' + (L.done[l.id] ? ' done' : '')), g = el('div', 'grow'), b = el('b', '', tx(l.t));
+      g.append(b, el('small', '', `${tx(LV_NAME[l.lv])} · ${topicName(l.tp)}`)); row.append(g, btn(T('Buka', 'Open'), 'mini', () => openLessonN(l.id))); box.appendChild(row);
+    }
+  }
+  $('#seg-lvl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; lvFilter = +b.dataset.v; $$('#seg-lvl button').forEach(x => x.classList.toggle('on', x === b)); renderLessons(); });
+  function openLessonN(id) {
+    const l = Learn.LESSONS.find(x => x.id === id); if (!l) return;
+    modal(box => {
+      box.style.textAlign = 'left'; box.style.maxHeight = '88vh'; box.style.overflow = 'auto';
+      box.append(el('small', '', `${tx(LV_NAME[l.lv])} · ${topicName(l.tp)}`), el('h2', '', tx(l.t)), el('p', '', tx(l.x)));
+      const b = el('div', 'btns');
+      b.append(btn(T('Coba di papan', 'Try on the board'), 'secondary', () => { closeModal(); startStudy(new Game(l.fen), {}, l.arr.map(([a, c]) => ({ from: sqIndex(a), to: sqIndex(c) })), T('Pelajaran: ', 'Lesson: ') + tx(l.t)); S.view = null; render(); }),
+        btn(T('Latihan pelajaran ini', 'Practice this lesson'), 'primary', () => { closeModal(); startFlow('lesson', l.ex.length, l.ex, l); }));
+      const idx = Learn.LESSONS.indexOf(l);
+      if (Learn.LESSONS[idx + 1]) b.appendChild(btn(T('Pelajaran berikutnya', 'Next lesson'), 'secondary', () => openLessonN(Learn.LESSONS[idx + 1].id)));
+      b.appendChild(btn(T('Tutup', 'Close'), 'secondary', closeModal)); box.appendChild(b);
+    });
+  }
+  $('#btn-go-coord').onclick = () => show('coord');
+
+  /* ---------- analisis foto / berkas ---------- */
+  function openPhoto(file) {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { URL.revokeObjectURL(url); photoCrop(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); toast(T('Gambar tidak bisa dibaca', 'Cannot read this image')); };
+    img.src = url;
+  }
+  function photoCrop(img) {
+    const MAX = 900, sc = Math.min(1, MAX / Math.max(img.width, img.height)), cv = el('canvas');
+    cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc); cv.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, cv.width, cv.height);
+    const mn = Math.min(cv.width, cv.height), box = { x: (cv.width - mn) / 2, y: (cv.height - mn) / 2, size: mn };
+    modal(m => {
+      m.style.textAlign = 'left'; m.style.maxHeight = '92vh'; m.style.overflow = 'auto';
+      m.append(el('h2', '', T('Atur area papan', 'Adjust the board area')), el('p', '', T('Geser kotak kuning agar pas menutupi papan 8×8 (jangan sertakan koordinat/tepi).', 'Drag the yellow square so it exactly covers the 8×8 board (exclude coordinates/borders).')));
+      const wrap = el('div', 'cropwrap'); wrap.appendChild(cv); const ov = el('div', 'cropbox'); wrap.appendChild(ov); m.appendChild(wrap);
+      const place = () => { const k = cv.clientWidth / cv.width; ov.style.left = box.x * k + 'px'; ov.style.top = box.y * k + 'px'; ov.style.width = ov.style.height = box.size * k + 'px'; };
+      requestAnimationFrame(place); setTimeout(place, 60);
+      let drag = null;
+      ov.addEventListener('pointerdown', e => { e.preventDefault(); ov.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, bx: box.x, by: box.y }; });
+      ov.addEventListener('pointermove', e => { if (!drag) return; const k = cv.clientWidth / cv.width; box.x = clamp(drag.bx + (e.clientX - drag.x) / k, 0, cv.width - box.size); box.y = clamp(drag.by + (e.clientY - drag.y) / k, 0, cv.height - box.size); place(); });
+      ov.addEventListener('pointerup', () => { drag = null; });
+      const sl = el('input'); sl.type = 'range'; sl.min = 60; sl.max = mn; sl.value = box.size; sl.style.cssText = 'width:100%;margin:12px 0;padding:0;border:0;background:none';
+      sl.oninput = () => { const cx = box.x + box.size / 2, cy = box.y + box.size / 2; box.size = +sl.value; box.x = clamp(cx - box.size / 2, 0, cv.width - box.size); box.y = clamp(cy - box.size / 2, 0, cv.height - box.size); place(); };
+      m.append(el('label', '', T('Ukuran kotak', 'Square size')), sl);
+      const lab = el('label', 'check'); const cb = el('input'); cb.type = 'checkbox'; lab.append(cb, document.createTextNode(' ' + T('Hitam berada di bawah (papan terbalik)', 'Black is at the bottom (flipped board)'))); m.appendChild(lab);
+      const bb = el('div', 'btns');
+      bb.append(btn(T('Kenali posisi', 'Recognize position'), 'primary', () => {
+        const r = Recog.read(cv, box, cb.checked); closeModal();
+        show('editor'); editorInit(); ED.b = r.cells.slice(); ED.fromPhoto = true; edRender();
+        toast(r.conf < .3 ? T('Kepercayaan rendah — periksa & koreksi bidak, lalu tekan Analisis', 'Low confidence — check and fix pieces, then press Analysis') : T('Periksa hasilnya, koreksi bila perlu, lalu tekan Analisis', 'Check the result, fix if needed, then press Analysis'));
+      }), btn(T('Batal', 'Cancel'), 'secondary', closeModal));
+      m.appendChild(bb);
+    });
+  }
+  function autoAnalyse() {
+    const g = S.game; toast(T('Komputer menganalisis posisi…', 'The computer is analysing…'));
+    Engine.analyse(g, 6, 1800).then(a => {
+      if (S.game !== g || !a.move) return;
+      S.hintMove = { from: a.move.from, to: a.move.to }; render();
+      const ev = a.mate != null ? 'M' + Math.abs(a.mate) : (a.score > 0 ? '+' : '') + (a.score / 100).toFixed(1);
+      toast(T('Langkah terbaik: ', 'Best move: ') + fig(a.san || g.san(a.move)) + ` (${ev})`);
+    });
+  }
+  $('#btn-cam').onclick = () => $('#inp-cam').click();
+  $('#inp-cam').onchange = e => { const f = e.target.files[0]; if (f) openPhoto(f); e.target.value = ''; };
 
   /* ---------- init ---------- */
   applySettings();
-  Icons.apply(); syncSoundBtns(); updateResume();
+  Icons.apply(); syncSoundBtns(); updateResume(); updateChip(); I18n.setLang(I18n.detect());
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
   $('#inp-name').value = ChessNet.store('chess7_name') || '';
   const joinCode = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
