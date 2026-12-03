@@ -4,7 +4,8 @@
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
   const GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
-  const glyph = p => GLYPH[p.toUpperCase()] + '︎';
+  const ANIMALS = {cat:{K:'🦁',Q:'🐯',R:'🐆',B:'😼',N:'🐱',P:'🐈'},fish:{K:'🐋',Q:'🐬',R:'🦈',B:'🐠',N:'🐡',P:'🐟'},dog:{K:'🐺',Q:'🦊',R:'🐻',B:'🐩',N:'🐶',P:'🐕'},bird:{K:'🦅',Q:'🦚',R:'🦉',B:'🦜',N:'🦆',P:'🐤'},bug:{K:'🦂',Q:'🦋',R:'🐜',B:'🐞',N:'🐝',P:'🐛'},farm:{K:'🐂',Q:'🐄',R:'🐖',B:'🐑',N:'🐴',P:'🐓'},jungle:{K:'🦍',Q:'🐘',R:'🦏',B:'🦒',N:'🦓',P:'🐒'},reptile:{K:'🐉',Q:'🐊',R:'🐢',B:'🐍',N:'🦎',P:'🐸'},sea:{K:'🦑',Q:'🐙',R:'🦀',B:'🦞',N:'🐚',P:'🦐'},panda:{K:'🐼',Q:'🐨',R:'🐹',B:'🐰',N:'🐻',P:'🐥'}};
+  const glyph = (p, set) => { const a = ANIMALS[set || settings.pieces]; return a ? a[p.toUpperCase()] : GLYPH[p.toUpperCase()] + '\uFE0E'; };
   const PV = { P: 1, N: 3, B: 3, R: 5, Q: 9 };
   const BOTS = { 1: { n: 'Pemula', elo: 400 }, 2: { n: 'Mudah', elo: 800 }, 3: { n: 'Sedang', elo: 1200 }, 4: { n: 'Sulit', elo: 1600 }, 5: { n: 'Pakar', elo: 1900 }, 6: { n: 'Master', elo: 2200 } };
   const LEVEL_NAME = Object.fromEntries(Object.entries(BOTS).map(([k, v]) => [k, v.n]));
@@ -13,7 +14,7 @@
     repetition: 'Pengulangan posisi 3x', resign: 'Menyerah', left: 'Lawan meninggalkan game',
     'draw-agreed': 'Remis disepakati', abandon: 'Lawan terputus', timeout: 'Waktu habis'
   };
-  const THEMES = { green: ['#eeeed2', '#769656'], brown: ['#e8d9b8', '#a47c55'], blue: ['#dee3e6', '#7b9bb5'], purple: ['#ece8f4', '#8877b7'], gray: ['#e4e4e4', '#8f8f8f'], ocean: ['#dbe9f4', '#3b7ea1'], sunset: ['#ffe2c2', '#e07a5f'], mint: ['#e6f7ee', '#4fb286'], midnight: ['#8b93b5', '#2c3157'], candy: ['#ffe0f0', '#e56bb0'], marble: ['#f4f1ea', '#9c8f7a'], lava: ['#f5d0b0', '#b5412b'], forest: ['#dfe8cf', '#4a6b3a'], royal: ['#f6e7b4', '#b88a1e'] };
+  const THEMES = { green: ['#eeeed2', '#769656'], brown: ['#e8d9b8', '#a47c55'], blue: ['#dee3e6', '#7b9bb5'], purple: ['#ece8f4', '#8877b7'], gray: ['#e4e4e4', '#8f8f8f'], ocean: ['#dbe9f4', '#3b7ea1'], sunset: ['#ffe2c2', '#e07a5f'], mint: ['#e6f7ee', '#4fb286'], midnight: ['#8b93b5', '#2c3157'], candy: ['#ffe0f0', '#e56bb0'], marble: ['#f4f1ea', '#9c8f7a'], lava: ['#f5d0b0', '#b5412b'], forest: ['#dfe8cf', '#4a6b3a'], royal: ['#f6e7b4', '#b88a1e'], sakura: ['#fde8ef', '#e58fb0'], desert: ['#f3e0b8', '#c98f4e'], arctic: ['#eef6fb', '#8fb4cc'], coffee: ['#e8d5bf', '#7b5239'], galaxy: ['#6a5f9c', '#2a1f55'], retro: ['#f2e6b8', '#4d8f7a'], bubblegum: ['#d9f3ff', '#ff9fc4'], jungle: ['#d8ebb5', '#3e7a3b'], ink: ['#e9e9e4', '#3a3a3a'], coral: ['#ffe3d6', '#f0806a'] };
   const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- penyimpanan: pengaturan & statistik ---------- */
@@ -26,6 +27,9 @@
     document.body.classList.toggle('noanim', !settings.anim);
     document.body.dataset.pieces = settings.pieces || 'classic';
     document.body.dataset.frame = settings.frame || '';
+    const wasAn = document.body.dataset.animal, isAn = ANIMALS[settings.pieces] ? '1' : '';
+    document.body.dataset.animal = isAn;
+    if (wasAn !== undefined && (wasAn || '') !== isAn || (isAn && document.body.dataset.pset !== settings.pieces)) { document.body.dataset.pset = settings.pieces; setTimeout(() => { try { if (S.game && S.mode) render(); if (ED.ready) edRender(); } catch (e) { } }, 0); }
     document.body.dataset.ui = settings.light ? 'light' : 'dark'; document.body.dataset.size = settings.size || 'm';
     document.body.classList.toggle('blind', !!settings.blind); document.body.classList.toggle('nolast', !settings.lastmv);
     jset('chess7_settings', settings);
@@ -749,7 +753,7 @@
       const ps = el('div', 'pieceset');
       for (const [k, label] of pieceList()) {
         const b = el('button', settings.pieces === k ? 'on' : ''); b.dataset.pieces = k;
-        const pv = el('span', 'pv'); pv.innerHTML = `<span class="pc w" style="font-size:1.6rem;position:static">♞\uFE0E</span><span class="pc b" style="font-size:1.6rem;position:static">♞\uFE0E</span>`;
+        const pv = el('span', 'pv'); pv.innerHTML = `<span class="pc w${ANIMALS[k] ? ' an' : ''}" style="font-size:1.6rem;position:static">${glyph('N', k)}</span><span class="pc b${ANIMALS[k] ? ' an' : ''}" style="font-size:1.6rem;position:static">${glyph('Q', k)}</span>`;
         pv.style.display = 'inline-flex'; b.append(pv, el('small', '', label));
         b.onclick = () => { settings.pieces = k; applySettings(); $$('.pieceset button').forEach(x => x.classList.toggle('on', x === b)); };
         ps.appendChild(b);
@@ -1641,6 +1645,13 @@
     const why = st.cpWhy; let amt = 0;
     const lf = clamp(plies / 30, .5, 1.2);
     if (S.mode === 'local') { amt = 3; }
+    else if (S.mode === 'single' && S.train && S.train.lesson) {
+      const L = LN(), bot = BOTS[S.level].elo, ex = 1 / (1 + Math.pow(10, (bot - (L.elo + 80)) / 400)), sc = won ? 1 : draw ? .5 : 0;
+      L.elo = Math.max(200, Math.round(L.elo + 24 * (sc - ex))); L.lv = lvOf(L.elo);
+      if (won || draw) { if (!L.done[S.train.lesson.id]) { L.done[S.train.lesson.id] = 1; why.push(T('pelajaran selesai', 'lesson completed')); } amt = (won ? 10 : 5) * clamp(Math.pow(2, (bot - (L.elo + 80)) / 500), .6, 1.8); }
+      else amt = 2;
+      why.push(T('skor adaptif ', 'adaptive score ') + L.elo);
+    }
     else if (S.mode === 'single' && S.train) {
       if (won && !S.train.custom && !stats.train.includes(S.train.id)) { amt = 12; why.push(T('latihan baru selesai', 'new drill cleared')); }
     } else if (S.mode === 'single') {
@@ -1688,7 +1699,22 @@
   const SKINS = [
     { id: 'classic', t: 'pieces', n: ['Klasik', 'Classic'], p: 0 }, { id: 'flat', t: 'pieces', n: ['Datar', 'Flat'], p: 0 }, { id: 'contrast', t: 'pieces', n: ['Kontras', 'Contrast'], p: 0 },
     { id: 'neon', t: 'pieces', n: ['Neon', 'Neon'], p: 0 }, { id: 'wood', t: 'pieces', n: ['Kayu', 'Wood'], p: 0 },
-    { id: 'gold', t: 'pieces', n: ['Emas', 'Gold'], p: 120 }, { id: 'ice', t: 'pieces', n: ['Es', 'Ice'], p: 120 }, { id: 'candy', t: 'pieces', n: ['Permen', 'Candy'], p: 130 },
+    { id: 'gold', t: 'pieces', n: ['Emas', 'Gold'], p: 120 },
+    { id: 'cat', t: 'pieces', n: ['Kucing', 'Cats'], p: 130 },
+    { id: 'fish', t: 'pieces', n: ['Ikan', 'Fish'], p: 130 },
+    { id: 'dog', t: 'pieces', n: ['Anjing & Rubah', 'Dogs & Foxes'], p: 130 },
+    { id: 'bird', t: 'pieces', n: ['Burung', 'Birds'], p: 140 },
+    { id: 'bug', t: 'pieces', n: ['Serangga', 'Bugs'], p: 140 },
+    { id: 'farm', t: 'pieces', n: ['Peternakan', 'Farm'], p: 120 },
+    { id: 'jungle', t: 'pieces', n: ['Rimba', 'Jungle'], p: 150 },
+    { id: 'reptile', t: 'pieces', n: ['Reptil', 'Reptiles'], p: 150 },
+    { id: 'sea', t: 'pieces', n: ['Laut', 'Deep sea'], p: 150 },
+    { id: 'panda', t: 'pieces', n: ['Imut', 'Cute'], p: 120 },
+    { id: 'pearl', t: 'pieces', n: ['Mutiara', 'Pearl'], p: 110 },
+    { id: 'obsidian', t: 'pieces', n: ['Obsidian', 'Obsidian'], p: 160 },
+    { id: 'bronze', t: 'pieces', n: ['Perunggu', 'Bronze'], p: 110 },
+    { id: 'sakura', t: 'pieces', n: ['Sakura', 'Sakura'], p: 130 },
+    { id: 'pixel', t: 'pieces', n: ['Piksel', 'Pixel'], p: 170 }, { id: 'ice', t: 'pieces', n: ['Es', 'Ice'], p: 120 }, { id: 'candy', t: 'pieces', n: ['Permen', 'Candy'], p: 130 },
     { id: 'ruby', t: 'pieces', n: ['Rubi', 'Ruby'], p: 150 }, { id: 'emerald', t: 'pieces', n: ['Zamrud', 'Emerald'], p: 150 }, { id: 'glass', t: 'pieces', n: ['Kaca', 'Glass'], p: 200 },
     { id: 'shadow', t: 'pieces', n: ['Bayangan', 'Shadow'], p: 200 }, { id: 'matrix', t: 'pieces', n: ['Matrix', 'Matrix'], p: 250 },
     { id: 'green', t: 'theme', n: ['Hijau', 'Green'], p: 0 }, { id: 'brown', t: 'theme', n: ['Cokelat', 'Brown'], p: 0 }, { id: 'blue', t: 'theme', n: ['Biru', 'Blue'], p: 0 },
@@ -1696,12 +1722,25 @@
     { id: 'ocean', t: 'theme', n: ['Samudra', 'Ocean'], p: 80 }, { id: 'sunset', t: 'theme', n: ['Senja', 'Sunset'], p: 80 }, { id: 'mint', t: 'theme', n: ['Mint', 'Mint'], p: 80 },
     { id: 'midnight', t: 'theme', n: ['Tengah malam', 'Midnight'], p: 100 }, { id: 'candy', t: 'theme', n: ['Permen', 'Candy'], p: 100 }, { id: 'forest', t: 'theme', n: ['Hutan', 'Forest'], p: 100 },
     { id: 'marble', t: 'theme', n: ['Marmer', 'Marble'], p: 140 }, { id: 'lava', t: 'theme', n: ['Lava', 'Lava'], p: 140 }, { id: 'royal', t: 'theme', n: ['Kerajaan', 'Royal'], p: 180 },
+    { id: 'sakura', t: 'theme', n: ['Sakura', 'Sakura'], p: 90 },
+    { id: 'desert', t: 'theme', n: ['Gurun', 'Desert'], p: 90 },
+    { id: 'arctic', t: 'theme', n: ['Arktik', 'Arctic'], p: 90 },
+    { id: 'coffee', t: 'theme', n: ['Kopi', 'Coffee'], p: 100 },
+    { id: 'galaxy', t: 'theme', n: ['Galaksi', 'Galaxy'], p: 160 },
+    { id: 'retro', t: 'theme', n: ['Retro', 'Retro'], p: 100 },
+    { id: 'bubblegum', t: 'theme', n: ['Permen karet', 'Bubblegum'], p: 100 },
+    { id: 'jungle', t: 'theme', n: ['Rimba', 'Jungle'], p: 110 },
+    { id: 'ink', t: 'theme', n: ['Tinta', 'Ink'], p: 150 },
+    { id: 'coral', t: 'theme', n: ['Karang', 'Coral'], p: 120 },
     { id: 'none', t: 'fx', n: ['Tanpa efek', 'No effect'], p: 0, d: ['Efek bawaan.', 'Default effects.'] },
     { id: 'trail', t: 'fx', n: ['Jejak langkah', 'Move trail'], p: 150, d: ['Cahaya mengikuti langkahmu.', 'A glow follows your moves.'] },
     { id: 'sparkle', t: 'fx', n: ['Percikan', 'Sparkles'], p: 120, d: ['Percikan emas saat menangkap.', 'Golden sparks on captures.'] },
     { id: 'royal', t: 'fx', n: ['Konfeti kerajaan', 'Royal confetti'], p: 90, d: ['Konfeti ♛♞♜ saat menang.', 'Piece-shaped confetti on wins.'] },
     { id: 'none', t: 'frame', n: ['Tanpa bingkai', 'No frame'], p: 0 }, { id: 'wood', t: 'frame', n: ['Bingkai kayu', 'Wood frame'], p: 90 },
-    { id: 'gold', t: 'frame', n: ['Bingkai emas', 'Gold frame'], p: 100 }, { id: 'neon', t: 'frame', n: ['Bingkai neon', 'Neon frame'], p: 140 }
+    { id: 'gold', t: 'frame', n: ['Bingkai emas', 'Gold frame'], p: 100 }, { id: 'neon', t: 'frame', n: ['Bingkai neon', 'Neon frame'], p: 140 },
+    { id: 'ice', t: 'frame', n: ['Bingkai es', 'Ice frame'], p: 110 },
+    { id: 'rose', t: 'frame', n: ['Bingkai mawar', 'Rose frame'], p: 110 },
+    { id: 'paw', t: 'frame', n: ['Bingkai cakar', 'Paw frame'], p: 120 }
   ];
   const skinKey = s => s.t + ':' + s.id;
   const owns = (type, id) => { const s = SKINS.find(x => x.t === type && x.id === id); return !s || s.p === 0 || !!stats.owned[type + ':' + id]; };
@@ -1719,8 +1758,8 @@
     for (const s of SKINS.filter(x => x.t === storeTab)) {
       const card = el('div', 'sitem' + (skinEquipped(s) ? ' eq' : '')), prev = el('div', 'sprev');
       if (s.t === 'theme') { const [l, d] = THEMES[s.id]; for (let i = 0; i < 8; i++) { const c = el('i'); c.style.background = ((i >> 2) + i) % 2 ? d : l; prev.appendChild(c); } }
-      else if (s.t === 'pieces') { prev.style.background = 'var(--dark)'; prev.style.gridTemplateRows = '1fr'; prev.style.gridTemplateColumns = 'repeat(4,1fr)'; for (const [p, c] of [['♞', 'w'], ['♛', 'b'], ['♜', 'w'], ['♝', 'b']]) { const i = el('i'); const pc = el('span', 'pc ' + c, p + '︎'); pc.dataset.demo = s.id; i.appendChild(pc); prev.appendChild(i); } }
-      else { prev.style.display = 'flex'; prev.style.alignItems = 'center'; prev.style.justifyContent = 'center'; prev.style.fontSize = '2rem'; prev.style.background = 'var(--panel2)'; prev.textContent = s.t === 'fx' ? ({ none: '—', trail: '💫', sparkle: '✨', royal: '♛' })[s.id] : ({ none: '—', wood: '🪵', gold: '🥇', neon: '🌈' })[s.id]; }
+      else if (s.t === 'pieces') { prev.style.background = 'var(--dark)'; prev.style.gridTemplateRows = '1fr'; prev.style.gridTemplateColumns = 'repeat(4,1fr)'; for (const [p, c] of [['N', 'w'], ['Q', 'b'], ['R', 'w'], ['B', 'b']]) { const i = el('i'); const pc = el('span', 'pc ' + c + (ANIMALS[s.id] ? ' an' : ''), glyph(p, s.id)); pc.dataset.demo = s.id; i.appendChild(pc); prev.appendChild(i); } }
+      else { prev.style.display = 'flex'; prev.style.alignItems = 'center'; prev.style.justifyContent = 'center'; prev.style.fontSize = '2rem'; prev.style.background = 'var(--panel2)'; prev.textContent = s.t === 'fx' ? ({ none: '—', trail: '💫', sparkle: '✨', royal: '♛' })[s.id] : ({ none: '—', wood: '🪵', gold: '🥇', neon: '🌈', ice: '🧊', rose: '🌹', paw: '🐾' })[s.id]; }
       card.append(prev, el('b', '', tx(s.n)));
       if (s.d) card.appendChild(el('small', '', tx(s.d)));
       const owned = owns(s.t, s.id);
@@ -1894,13 +1933,22 @@
     }
   }
   $('#seg-lvl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; lvFilter = +b.dataset.v; $$('#seg-lvl button').forEach(x => x.classList.toggle('on', x === b)); renderLessons(); });
+  // pelajaran → bermain melawan komputer yang kekuatannya mengikuti skor adaptifmu
+  function botFor(elo) { let best = 1, bd = 1e9; for (const k of Object.keys(BOTS)) { const d = Math.abs(BOTS[k].elo - (elo - 80)); if (d < bd) { bd = d; best = +k; } } return best; }
+  function lessonGame(l) {
+    const g = new Game(l.fen);
+    if (!g.legalMoves().length) return startStudy(g, {}, [], T('Pelajaran: ', 'Lesson: ') + tx(l.t));
+    S.mode = 'single'; S.level = botFor(LN().elo); S.customFen = l.fen;
+    S.train = { id: 'ls' + l.id, custom: true, lesson: l, name: tx(l.t), fen: l.fen, goal: T('Terapkan pelajaran ini melawan komputer ', 'Apply this lesson against the computer ') + `(${BOTS[S.level].n}, ${T('menyesuaikan skormu', 'adapts to your score')} ${LN().elo})` };
+    opt.color = g.turn; opt.stc = '0,0'; newGame();
+  }
   function openLessonN(id) {
     const l = Learn.LESSONS.find(x => x.id === id); if (!l) return;
     modal(box => {
       box.style.textAlign = 'left'; box.style.maxHeight = '88vh'; box.style.overflow = 'auto';
       box.append(el('small', '', `${tx(LV_NAME[l.lv])} · ${topicName(l.tp)}`), el('h2', '', tx(l.t)), el('p', '', tx(l.x)));
       const b = el('div', 'btns');
-      b.append(btn(T('Coba di papan', 'Try on the board'), 'secondary', () => { closeModal(); startStudy(new Game(l.fen), {}, l.arr.map(([a, c]) => ({ from: sqIndex(a), to: sqIndex(c) })), T('Pelajaran: ', 'Lesson: ') + tx(l.t)); S.view = null; render(); }),
+      b.append(btn(T('Coba di papan (lawan komputer)', 'Try on the board (vs computer)'), 'secondary', () => { closeModal(); lessonGame(l); }),
         btn(T('Latihan pelajaran ini', 'Practice this lesson'), 'primary', () => { closeModal(); startFlow('lesson', l.ex.length, l.ex, l); }));
       const idx = Learn.LESSONS.indexOf(l);
       if (Learn.LESSONS[idx + 1]) b.appendChild(btn(T('Pelajaran berikutnya', 'Next lesson'), 'secondary', () => openLessonN(Learn.LESSONS[idx + 1].id)));
