@@ -22,6 +22,7 @@
     <h1>Catur 7MIT</h1>
     <p class="sub">Main sendiri, berdua satu perangkat, atau online.</p>
     <div class="menu">
+      <button class="big hidden" id="btn-resume"><span><i data-icon="rotate-ccw"></i></span> Lanjutkan Game<small id="resume-sub"></small></button>
       <button class="big" data-go="single"><span><i data-icon="bot"></i></span> Lawan Komputer<small>Single player, 4 tingkat kesulitan</small></button>
       <button class="big" data-go="local"><span><i data-icon="users"></i></span> 2 Pemain (Lokal)<small>Satu perangkat, gantian</small></button>
       <button class="big" data-go="online"><span><i data-icon="globe"></i></span> Multiplayer Online<small>Server 7MIT · buat / pilih server / otomatis</small></button>
@@ -45,7 +46,11 @@
       </div>
       <label>Jam catur</label>
       <div class="seg wrap" id="seg-stc">
-        <button data-v="0,0" class="on">Tanpa jam</button><button data-v="300,0">5|0</button><button data-v="600,0">10|0</button><button data-v="900,10">15|10</button>
+        <button data-v="0,0" class="on">Tanpa jam</button><button data-v="300,0">5|0</button><button data-v="600,0">10|0</button><button data-v="900,10">15|10</button><button data-v="custom">Kustom…</button>
+      </div>
+      <label>Handikap (bot kehilangan bidak, tanpa rating)</label>
+      <div class="seg wrap" id="seg-handi">
+        <button data-v="0" class="on">Tanpa</button><button data-v="p">Pion f</button><button data-v="n">Kuda</button><button data-v="r">Benteng</button><button data-v="q">Ratu</button>
       </div>
       <label>Warna kamu</label>
       <div class="seg" id="seg-color">
@@ -62,7 +67,7 @@
       <label>Jam catur</label>
       <div class="seg wrap" id="seg-ltc">
         <button data-v="0,0" class="on">Tanpa jam</button><button data-v="180,2">3|2</button><button data-v="300,0">5|0</button>
-        <button data-v="600,0">10|0</button><button data-v="900,10">15|10</button>
+        <button data-v="600,0">10|0</button><button data-v="900,10">15|10</button><button data-v="custom">Kustom…</button>
       </div>
       <button class="primary" id="btn-start-local">Mulai Main</button>
     </div>
@@ -80,12 +85,38 @@
     <header class="bar"><button class="back" data-go="menu"><i data-icon="chevron-left"></i> Kembali</button><h2>Belajar</h2></header>
     <div class="card"><h3>Pelajaran</h3><div id="lesson-list" class="rooms"></div></div>
     <div class="card"><h3>Latihan endgame (lawan komputer)</h3><div id="train-list" class="rooms"></div></div>
+    <div class="card"><h3>Pembukaan populer</h3><div id="open-list" class="rooms"></div></div>
+    <div class="card"><h3>Alat</h3><div class="btns"><button class="secondary" id="btn-go-coord"><i data-icon="gauge"></i> Latihan koordinat (30 detik)</button><button class="secondary" id="btn-go-editor"><i data-icon="puzzle"></i> Editor posisi</button></div></div>
   </section>
 
   <!-- PENCAPAIAN -->
   <section id="screen-achv" class="screen">
     <header class="bar"><button class="back" data-go="menu"><i data-icon="chevron-left"></i> Kembali</button><h2>Pencapaian</h2></header>
     <div class="card"><div id="ach-sum" class="sub"></div><div id="ach-list" class="rooms"></div></div>
+  </section>
+
+  <!-- LATIHAN KOORDINAT -->
+  <section id="screen-coord" class="screen">
+    <header class="bar"><button class="back" data-go="learn"><i data-icon="chevron-left"></i> Kembali</button><h2>Latihan Koordinat</h2></header>
+    <div class="card" style="text-align:center">
+      <div class="pzstat"><div><b id="co-target">—</b><small>Klik petak ini</small></div><div><b id="co-score">0</b><small>Skor</small></div><div><b id="co-time">30</b><small>Detik</small></div></div>
+      <div id="cboard" class="board" style="max-width:480px;margin:0 auto 12px"></div>
+      <button class="primary" id="btn-coord-start">Mulai</button>
+      <p class="sub" id="co-best"></p>
+    </div>
+  </section>
+
+  <!-- EDITOR POSISI -->
+  <section id="screen-editor" class="screen">
+    <header class="bar"><button class="back" data-go="learn"><i data-icon="chevron-left"></i> Kembali</button><h2>Editor Posisi</h2></header>
+    <div class="card">
+      <div id="eboard" class="board" style="max-width:480px;margin:0 auto 10px"></div>
+      <div id="epal" class="epal"></div>
+      <label>Giliran jalan</label>
+      <div class="seg" id="seg-eturn"><button data-v="w" class="on">♔ Putih</button><button data-v="b">♚ Hitam</button></div>
+      <div class="btns two"><button class="secondary" id="ed-start">Posisi awal</button><button class="secondary" id="ed-clear">Kosongkan</button></div>
+      <div class="btns two" style="margin-top:8px"><button class="primary" id="ed-analyse">Analisis</button><button class="secondary" id="ed-play">Main vs komputer</button></div>
+    </div>
   </section>
 
   <!-- ANALISIS & ARSIP -->

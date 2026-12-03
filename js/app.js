@@ -19,21 +19,24 @@
   /* ---------- penyimpanan: pengaturan & statistik ---------- */
   function jget(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
   function jset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
-  const settings = Object.assign({ theme: 'green', coords: true, hints: true, autoq: false, anim: true, premove: true, pieces: 'classic', figurine: false, autoflip: false }, jget('chess7_settings', {}));
+  const settings = Object.assign({ theme: 'green', coords: true, hints: true, autoq: false, anim: true, premove: true, pieces: 'classic', figurine: false, autoflip: false, light: false, lastmv: true, haptic: true, blind: false, size: 'm' }, jget('chess7_settings', {}));
   function applySettings() {
     document.body.dataset.theme = THEMES[settings.theme] ? settings.theme : 'green';
     document.body.classList.toggle('nocoords', !settings.coords);
     document.body.classList.toggle('noanim', !settings.anim);
     document.body.dataset.pieces = settings.pieces || 'classic';
+    document.body.dataset.ui = settings.light ? 'light' : 'dark'; document.body.dataset.size = settings.size || 'm';
+    document.body.classList.toggle('blind', !!settings.blind); document.body.classList.toggle('nolast', !settings.lastmv);
     jset('chess7_settings', settings);
   }
   const animOn = () => settings.anim && !REDUCED;
-  const stats = Object.assign({ single: { w: 0, l: 0, d: 0 }, online: { w: 0, l: 0, d: 0 }, local: { n: 0 }, puzzles: [], rating: { single: 800, online: 800, puzzle: 800 }, ach: [], train: [], beat: {}, flags: {}, daily: { day: 0, streak: 0 }, rush: 0 }, jget('chess7_stats', {}));
+  const stats = Object.assign({ single: { w: 0, l: 0, d: 0 }, online: { w: 0, l: 0, d: 0 }, local: { n: 0 }, puzzles: [], rating: { single: 800, online: 800, puzzle: 800 }, ach: [], train: [], beat: {}, flags: {}, daily: { day: 0, streak: 0 }, rush: 0, hist: {}, coord: 0 }, jget('chess7_stats', {}));
   stats.rating = Object.assign({ single: 800, online: 800, puzzle: 800 }, stats.rating);
   function updRating(kind, oppElo, score) {
     const r = stats.rating[kind], e = 1 / (1 + Math.pow(10, (oppElo - r) / 400)), k = r < 1200 ? 32 : 24;
     const nr = Math.max(100, Math.round(r + k * (score - e)));
-    stats.rating[kind] = nr; return { before: r, after: nr };
+    stats.rating[kind] = nr; const h = (stats.hist[kind] = stats.hist[kind] || [r]); h.push(nr); if (h.length > 60) h.shift();
+    return { before: r, after: nr };
   }
   function recordResult(kind, result, my, oppElo) {
     let delta = null;
@@ -54,7 +57,7 @@
     over: false, endInfo: null, view: null, hintMove: null, analysis: false, evalTok: 0,
     prevLen: undefined, intro: false, net: null, puz: null, lc: null, lowSec: 0, premove: null, arrows: [], marks: new Set()
   };
-  const opt = { level: '2', color: 'w', ocolor: 'r', tc: '300,0', stc: '0,0', ltc: '0,0' };
+  const opt = { handi: '0', level: '2', color: 'w', ocolor: 'r', tc: '300,0', stc: '0,0', ltc: '0,0' };
   const tcOf = () => opt.tc.split(',').map(Number);
   const tcLabel = r => r.tc_base ? `${r.tc_base / 60}|${r.tc_inc}` : 'tanpa jam';
 
@@ -67,6 +70,9 @@
     if (name === 'puzzle') renderPuzzleHub();
     if (name === 'learn') renderLearn();
     if (name === 'achv') renderAch();
+    if (name === 'menu') updateResume();
+    if (name === 'coord') coordReset();
+    if (name === 'editor') editorInit();
   }
   let toastT;
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 2800); }
@@ -89,6 +95,7 @@
 
   /* ---------- suara ---------- */
   function playMoveSound(m, g) {
+    if (settings.haptic && navigator.vibrate) try { navigator.vibrate(m && m.captured ? 28 : 12); } catch (e) { }
     if (g) {
       const st = g.status();
       if (st.over && st.reason === 'checkmate') return Sound.play('mate');
@@ -224,6 +231,7 @@
     $('#rv-next').disabled = $('#rv-last').disabled = S.view == null;
     $('#btn-analysis').classList.toggle('on', S.analysis);
     renderArrows();
+    saveGame();
     updateEval();
   }
   function renderMoves() {
@@ -500,7 +508,8 @@
   }
   function finish(st) {
     S.over = true; S.endInfo = st;
-    if (S.mode === 'single' && S.train) { if (st.result !== '1/2-1/2' && (st.result === '1-0') === (S.my === 'w') && !stats.train.includes(S.train.id)) { stats.train.push(S.train.id); jset('chess7_stats', stats); checkAch(); } }
+    if (S.mode === 'single' && S.train) { if (st.result !== '1/2-1/2' && (st.result === '1-0') === (S.my === 'w') && !S.train.custom && !stats.train.includes(S.train.id)) { stats.train.push(S.train.id); jset('chess7_stats', stats); checkAch(); } }
+    else if (S.mode === 'single' && S.handi) { if (st.result !== '1/2-1/2' && (st.result === '1-0') === (S.my === 'w')) { stats.flags['handi_' + S.handi] = 1; jset('chess7_stats', stats); checkAch(); } }
     else if (S.mode === 'single') st.delta = recordResult('single', st.result, S.my); else if (S.mode === 'local' && !S.study) recordResult('local', st.result);
     render(); endModal(st);
   }
@@ -623,10 +632,12 @@
   }
   function newGame() {
     S.aiToken++; S.thinking = false;
-    S.game = new Game(S.customFen || undefined); S.prevLen = undefined; S.intro = true;
+    S.prevLen = undefined; S.intro = true; jset('chess7_save', null);
     if (S.mode === 'single') { S.my = opt.color === 'r' ? (Math.random() < .5 ? 'w' : 'b') : opt.color; }
+    S.handi = S.mode === 'single' && !S.customFen && opt.handi !== '0' ? opt.handi : null;
+    S.game = new Game(S.customFen || handiFen(S.handi, S.my) || undefined);
     lcSetup(S.mode === 'single' ? opt.stc : S.mode === 'local' ? opt.ltc : null);
-    setupGameUI(); if (S.train) $('#game-title').textContent = 'Latihan: ' + S.train.name;
+    setupGameUI(); if (S.train) $('#game-title').textContent = 'Latihan: ' + S.train.name; else if (S.handi) $('#game-title').textContent = 'Handikap · Lawan Komputer';
     show('game'); render();
     if (S.train) toast(S.train.goal);
     if (S.mode === 'single' && S.my !== S.game.turn) aiMove();
@@ -701,6 +712,14 @@
       row('Premove (langkah di muka)', () => settings.premove, v => { settings.premove = v; S.premove = null; applySettings(); });
       row('Papan berputar otomatis (lokal)', () => settings.autoflip, v => { settings.autoflip = v; applySettings(); if (S.game) render(); });
       row('Notasi figurin (♘f3)', () => settings.figurine, v => { settings.figurine = v; applySettings(); if (S.game) render(); });
+      row('Mode terang (tampilan)', () => settings.light, v => { settings.light = v; applySettings(); });
+      row('Sorot langkah terakhir', () => settings.lastmv, v => { settings.lastmv = v; applySettings(); });
+      row('Getar saat melangkah (HP)', () => settings.haptic, v => { settings.haptic = v; applySettings(); if (v && navigator.vibrate) navigator.vibrate(20); });
+      row('Mode buta (sembunyikan bidak)', () => settings.blind, v => { settings.blind = v; applySettings(); });
+      const sz = el('div', 'setrow'); sz.appendChild(el('span', '', 'Ukuran papan'));
+      const szs = el('div', 'seg');
+      for (const [k, l] of [['s', 'Kecil'], ['m', 'Sedang'], ['l', 'Besar']]) { const b = el('button', settings.size === k ? 'on' : '', l); b.onclick = () => { settings.size = k; applySettings(); $$('.setrow .seg button').forEach(x => x.classList.toggle('on', x === b)); }; szs.appendChild(b); }
+      sz.appendChild(szs); box.appendChild(sz);
       box.appendChild(el('div', 'setrow')).append(el('span', '', 'Tema papan'));
       const th = el('div', 'themes');
       for (const [k, [l, d]] of Object.entries(THEMES)) {
@@ -752,6 +771,13 @@
     };
     body.appendChild(card('Lawan Komputer', stats.single));
     body.appendChild(card('Online', stats.online));
+    const rh = el('div', 'card'); rh.appendChild(el('h3', '', 'Riwayat rating')); let anyH = false;
+    for (const [k, l] of [['single', 'vs Komputer'], ['online', 'Online'], ['puzzle', 'Puzzle']]) {
+      const a = stats.hist[k]; if (!a || a.length < 2) continue; anyH = true;
+      rh.appendChild(el('small', '', `${l}: ${a[a.length - 1]} (tertinggi ${Math.max(...a)})`)); rh.appendChild(spark(a));
+    }
+    if (!anyH) rh.appendChild(el('small', '', 'Main game berating untuk melihat grafik.'));
+    body.appendChild(rh);
     const p = el('div', 'card'); p.appendChild(el('h3', '', 'Lainnya'));
     const g = el('div', 'statgrid'); g.style.gridTemplateColumns = '1fr 1fr';
     const a = el('div', 'stat'); a.append(el('b', '', `${stats.puzzles.length}/${puzzles().length}`), el('span', '', 'Puzzle selesai'));
@@ -967,11 +993,12 @@
   function seg(id, key) {
     $(id).addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.v === 'custom') return askCustom(id, key, b);
       $$(id + ' button').forEach(x => x.classList.toggle('on', x === b)); opt[key] = b.dataset.v;
     });
   }
   seg('#seg-level', 'level'); seg('#seg-tc', 'tc'); seg('#seg-color', 'color'); seg('#seg-ocolor', 'ocolor');
-  seg('#seg-stc', 'stc'); seg('#seg-ltc', 'ltc');
+  seg('#seg-stc', 'stc'); seg('#seg-ltc', 'ltc'); seg('#seg-handi', 'handi');
   $('#btn-start-local').onclick = () => startMode('local');
   $('#btn-puzzle').onclick = () => show('puzzle');
   $('#btn-start-single').onclick = () => startMode('single');
@@ -1100,6 +1127,10 @@
     { id: 'train1', n: 'Murid endgame', d: 'Selesaikan 1 latihan endgame', ok: () => stats.train.length >= 1 },
     { id: 'train5', n: 'Master endgame', d: 'Selesaikan semua latihan endgame', ok: () => stats.train.length >= TRAIN.length },
     { id: 'rev', n: 'Analis', d: 'Tinjau sebuah game', ok: () => !!stats.flags.reviewed },
+    { id: 'coord20', n: 'Mata elang', d: 'Skor 20 di latihan koordinat', ok: () => stats.coord >= 20 },
+    { id: 'edi', n: 'Penyusun posisi', d: 'Pakai editor posisi', ok: () => !!stats.flags.editor },
+    { id: 'op5', n: 'Ahli pembukaan', d: 'Pelajari 5 pembukaan', ok: () => Object.keys(stats.flags.opens || {}).length >= 5 },
+    { id: 'hq', n: 'Underdog', d: 'Menang dengan handikap Ratu', ok: () => !!stats.flags.handi_q },
     { id: 'imp', n: 'Kolektor', d: 'Impor PGN/FEN', ok: () => !!stats.flags.imported }
   ];
   function checkAch() {
@@ -1385,9 +1416,179 @@
   };
   $('#btn-wait-cancel').onclick = () => { const n = S.net; stopNet(); if (n) ChessNet.leave(n.id).catch(() => { }); ChessNet.store('chess7_room', null); S.net = null; S.mode = null; show('online'); };
 
+  /* ---------- batch 6: kustom waktu, handikap, simpan, spark, koordinat, editor, pembukaan ---------- */
+  function askCustom(id, key, b) {
+    modal(box => {
+      box.append(el('h2', '', 'Waktu kustom'));
+      const m = el('input'), inc = el('input');
+      m.type = inc.type = 'number'; m.min = 1; m.max = 180; m.value = 7; inc.min = 0; inc.max = 60; inc.value = 3;
+      box.append(el('label', '', 'Menit per pemain'), m, el('label', '', 'Tambahan per langkah (detik)'), inc);
+      const bb = el('div', 'btns'); bb.style.marginTop = '12px';
+      bb.append(btn('Pakai', 'primary', () => {
+        const mm = Math.max(1, Math.min(180, +m.value || 1)), ii = Math.max(0, Math.min(60, +inc.value || 0));
+        opt[key] = `${mm * 60},${ii}`; b.textContent = `${mm}|${ii}`;
+        $$(id + ' button').forEach(x => x.classList.toggle('on', x === b)); closeModal();
+      }), btn('Batal', 'secondary', closeModal));
+      box.appendChild(bb);
+    });
+  }
+  function handiFen(h, my) {
+    if (!h) return null;
+    const rem = (s, i) => s.slice(0, i) + '1' + s.slice(i + 1), botW = my === 'b';
+    let wb = 'RNBQKBNR', bb = 'rnbqkbnr', wp = 'PPPPPPPP', bp = 'pppppppp', cs = 'KQkq';
+    const idx = { q: 3, r: 0, n: 1 }[h];
+    if (h === 'p') { if (botW) wp = rem(wp, 5); else bp = rem(bp, 5); }
+    else if (botW) { wb = rem(wb, idx); if (h === 'r') cs = cs.replace('Q', ''); }
+    else { bb = rem(bb, idx); if (h === 'r') cs = cs.replace('q', ''); }
+    return `${bb}/${bp}/8/8/8/8/${wp}/${wb} w ${cs} - 0 1`;
+  }
+  function saveGame() {
+    const g = S.game;
+    if (!g || S.over) { if (S.over) jset('chess7_save', null); return; }
+    if (S.study || (S.mode !== 'single' && S.mode !== 'local') || !g.history.length) return;
+    jset('chess7_save', { mode: S.mode, level: S.level, my: S.my, start: g.start, handi: S.handi, trainId: S.train && S.train.id, trainCustom: S.train && S.train.custom ? S.train : null,
+      moves: g.history.map(h => [h.move.from, h.move.to, h.move.promo || null]), lc: S.lc ? { inc: S.lc.inc, w: lcMs('w'), b: lcMs('b') } : null });
+  }
+  function updateResume() {
+    const sv = jget('chess7_save', null), b = $('#btn-resume');
+    b.classList.toggle('hidden', !sv);
+    if (sv) $('#resume-sub').textContent = `${sv.mode === 'local' ? '2 Pemain (Lokal)' : 'Lawan Komputer'} · ${sv.moves.length} langkah`;
+  }
+  function resumeGame() {
+    const sv = jget('chess7_save', null); if (!sv) return;
+    const g = new Game(sv.start);
+    for (const [f, t, p] of sv.moves) { const m = g.findMove(f, t, p || undefined); if (!m) { jset('chess7_save', null); updateResume(); return toast('Gagal memuat game tersimpan'); } g.play(m); }
+    S.aiToken++; S.thinking = false; S.mode = sv.mode; S.level = sv.level || 2;
+    S.train = sv.trainId ? (sv.trainCustom || TRAIN.find(t => t.id === sv.trainId) || null) : null; S.customFen = S.train ? (S.train.fen || sv.start) : null;
+    S.handi = sv.handi || null; opt.handi = S.handi || '0'; if (S.mode === 'single') opt.color = sv.my;
+    S.game = g; S.my = sv.my; S.prevLen = undefined; S.intro = true;
+    S.lc = sv.lc ? { inc: sv.lc.inc, w: sv.lc.w, b: sv.lc.b, t: Date.now() } : null; S.lowSec = 0;
+    setupGameUI();
+    if (S.train) $('#game-title').textContent = 'Latihan: ' + S.train.name; else if (S.handi) $('#game-title').textContent = 'Handikap · Lawan Komputer';
+    show('game'); render();
+    if (S.mode === 'single' && g.turn !== S.my) aiMove();
+  }
+  $('#btn-resume').onclick = resumeGame;
+  function spark(a) {
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 300 60'); svg.setAttribute('preserveAspectRatio', 'none'); svg.classList.add('spark');
+    const lo = Math.min(...a), hi = Math.max(...a), rng = Math.max(1, hi - lo), pts = a.map((v, i) => `${(i / (a.length - 1) * 292 + 4).toFixed(1)},${(54 - (v - lo) / rng * 48).toFixed(1)}`).join(' ');
+    const pl = document.createElementNS(NS, 'polyline'); pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', '#6c8cff'); pl.setAttribute('stroke-width', '2.5'); pl.setAttribute('stroke-linejoin', 'round'); svg.appendChild(pl); return svg;
+  }
+  const smallBoard = (host, onClick) => {
+    host.textContent = ''; const cells = [];
+    for (let i = 0; i < 64; i++) { const d = el('div', 'sq ' + (((i >> 3) + (i & 7)) % 2 ? 'd' : 'l')); d._idx = i; d.onclick = () => onClick(i, d); host.appendChild(d); cells.push(d); }
+    return cells;
+  };
+  /* koordinat */
+  const CO = { cells: null, run: false, score: 0, t: 0, target: -1, end: 0 };
+  function coordReset() {
+    if (!CO.cells) CO.cells = smallBoard($('#cboard'), coordClick);
+    CO.run = false; $('#co-target').textContent = '—'; $('#co-score').textContent = '0'; $('#co-time').textContent = '30';
+    $('#co-best').textContent = `Rekor: ${stats.coord}`; $('#btn-coord-start').textContent = 'Mulai';
+    const flip = Math.random() < .5; $('#cboard').style.transform = flip ? 'rotate(180deg)' : ''; CO.flip = flip;
+  }
+  function coordNext() { let n; do { n = Math.floor(Math.random() * 64); } while (n === CO.target); CO.target = n; $('#co-target').textContent = sqName(n); }
+  function coordClick(i, d) {
+    if (!CO.run) return;
+    const ok = i === CO.target; d.classList.add(ok ? 'ok' : 'no'); setTimeout(() => d.classList.remove('ok', 'no'), 250);
+    if (ok) { CO.score++; $('#co-score').textContent = CO.score; Sound.play('move'); coordNext(); } else Sound.play('illegal');
+  }
+  $('#btn-coord-start').onclick = () => { coordReset(); CO.run = true; CO.score = 0; CO.end = Date.now() + 30000; coordNext(); $('#btn-coord-start').textContent = 'Ulangi'; };
+  $('#cboard').addEventListener('contextmenu', e => e.preventDefault());
+  setInterval(() => {
+    if (!CO.run) return;
+    const left = Math.max(0, Math.ceil((CO.end - Date.now()) / 1000)); $('#co-time').textContent = left;
+    if (left <= 0 || !$('#screen-coord').classList.contains('active')) {
+      CO.run = false; if (left > 0) return;
+      const best = CO.score > stats.coord; if (best) stats.coord = CO.score; jset('chess7_stats', stats); checkAch();
+      toast(`Waktu habis! Skor ${CO.score}` + (best ? ' — rekor baru!' : '')); Sound.play(best ? 'win' : 'draw'); $('#co-best').textContent = `Rekor: ${stats.coord}`;
+    }
+  }, 250);
+  $('#btn-go-coord').onclick = () => show('coord');
+  $('#btn-go-editor').onclick = () => show('editor');
+  /* editor */
+  const ED = { cells: null, b: Array(64).fill(''), sel: 'P', ready: false };
+  const edSet = fen => { const rows = fen.split(' ')[0].split('/'); ED.b = []; rows.forEach(r => { for (const c of r) { if (/\d/.test(c)) for (let k = 0; k < +c; k++) ED.b.push(''); else ED.b.push(c); } }); };
+  function edRender() {
+    ED.cells.forEach((d, i) => { d.querySelectorAll('.pc').forEach(x => x.remove()); const p = ED.b[i]; if (p) d.appendChild(el('span', 'pc ' + (p === p.toUpperCase() ? 'w' : 'b'), glyph(p))); });
+    $$('#epal button').forEach(b => b.classList.toggle('on', b.dataset.p === ED.sel));
+  }
+  function editorInit() {
+    if (!ED.ready) {
+      ED.ready = true; ED.cells = smallBoard($('#eboard'), (i) => { ED.b[i] = ED.sel === 'x' || ED.b[i] === ED.sel ? '' : ED.sel; edRender(); });
+      const pal = $('#epal');
+      for (const p of ['K', 'Q', 'R', 'B', 'N', 'P', 'x', 'k', 'q', 'r', 'b', 'n', 'p']) {
+        const b = el('button'); b.dataset.p = p;
+        if (p === 'x') b.textContent = '⌫'; else b.appendChild(el('span', 'pc ' + (p === p.toUpperCase() ? 'w' : 'b'), glyph(p)));
+        b.onclick = () => { ED.sel = p; edRender(); }; pal.appendChild(b);
+      }
+      edSet(Chess.START_FEN);
+    }
+    edRender();
+  }
+  function edFen() {
+    const b = ED.b; let rows = [];
+    for (let r = 0; r < 8; r++) { let s = '', n = 0; for (let c = 0; c < 8; c++) { const p = b[r * 8 + c]; if (!p) n++; else { if (n) s += n; n = 0; s += p; } } if (n) s += n; rows.push(s); }
+    let cs = (b[60] === 'K' && b[63] === 'R' ? 'K' : '') + (b[60] === 'K' && b[56] === 'R' ? 'Q' : '') + (b[4] === 'k' && b[7] === 'r' ? 'k' : '') + (b[4] === 'k' && b[0] === 'r' ? 'q' : '');
+    return `${rows.join('/')} ${opt.eturn || 'w'} ${cs || '-'} - 0 1`;
+  }
+  function edValidated() {
+    const fen = edFen(), b = ED.b;
+    if (b.slice(0, 8).concat(b.slice(56)).some(p => p === 'P' || p === 'p')) { toast('Pion tidak boleh di baris pertama/terakhir'); return null; }
+    const r = loadText(fen); if (r.error) { toast(r.error); return null; }
+    const other = new Game(fen.replace(/ [wb] /, opt.eturn === 'b' ? ' w ' : ' b '));
+    if (other.inCheck()) { toast('Posisi ilegal: raja lawan sedang diskak'); return null; }
+    stats.flags.editor = true; jset('chess7_stats', stats); checkAch();
+    return { fen, game: r.game };
+  }
+  seg('#seg-eturn', 'eturn');
+  $('#ed-start').onclick = () => { edSet(Chess.START_FEN); edRender(); };
+  $('#ed-clear').onclick = () => { ED.b = Array(64).fill(''); edRender(); };
+  $('#ed-analyse').onclick = () => { const v = edValidated(); if (v) startStudy(v.game, {}, [], 'Editor posisi'); };
+  $('#ed-play').onclick = () => {
+    const v = edValidated(); if (!v) return;
+    if (!v.game.legalMoves().length) return toast('Posisi sudah berakhir (tidak ada langkah legal)');
+    S.mode = 'single'; S.level = +opt.level; S.customFen = v.fen; S.train = { id: 'ed', custom: true, name: 'Posisi kustom', fen: v.fen, goal: 'Mainkan posisi ini melawan bot level ' + LEVEL_NAME[S.level] };
+    opt.color = v.game.turn; opt.stc = '0,0'; newGame();
+  };
+  /* pembukaan */
+  const OPENINGS = [
+    { n: 'Italian Game', side: 'w', m: 'e4 e5 Nf3 Nc6 Bc4 Bc5', x: 'Kembangkan gajah ke c4 menargetkan f7. Rencana: c3 & d4 untuk menguasai tengah, rokade cepat.' },
+    { n: 'Ruy Lopez', side: 'w', m: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O', x: 'Pembukaan klasik: Bb5 menekan kuda c6 yang melindungi e5. Strategi jangka panjang dan sangat dihormati di level atas.' },
+    { n: 'Scotch Game', side: 'w', m: 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6', x: 'Membuka tengah segera dengan d4 dan membuat posisi terbuka serta aktif.' },
+    { n: 'Queen\'s Gambit', side: 'w', m: 'd4 d5 c4 e6 Nc3 Nf6', x: 'Pion c4 menantang pion d5. Tidak benar-benar gambit — pion biasanya bisa direbut kembali. Posisi solid dan strategis.' },
+    { n: 'London System', side: 'w', m: 'd4 d5 Bf4 Nf6 e3 e6 Nf3 Bd6', x: 'Susunan sederhana & aman: Bf4, e3, Nf3, c3, Bd3. Mudah dipelajari dan cocok untuk pemula.' },
+    { n: 'English Opening', side: 'w', m: 'c4 e5 Nc3 Nf6 Nf3 Nc6', x: 'Mengontrol d5 dari sayap. Fleksibel dan sering bertransposisi ke pembukaan lain.' },
+    { n: 'Sicilian Najdorf', side: 'b', m: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', x: 'Pembelaan paling tajam terhadap 1.e4. Hitam bermain untuk kemenangan dengan serangan balik di sayap ratu.' },
+    { n: 'French Defense', side: 'b', m: 'e4 e6 d4 d5 Nc3 Nf6', x: 'Struktur pion kokoh; hitam menyerang pusat putih dengan ...c5 dan ...f6 nantinya. Gajah c8 sering sulit keluar.' },
+    { n: 'Caro-Kann', side: 'b', m: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5', x: 'Pembelaan sangat solid: gajah keluar dulu sebelum pion e6, sehingga tidak terkunci.' },
+    { n: 'Scandinavian', side: 'b', m: 'e4 d5 exd5 Qxd5 Nc3 Qa5', x: 'Hitam langsung menantang pusat. Ratu keluar awal, jadi jaga dari serangan tempo.' },
+    { n: 'Pirc Defense', side: 'b', m: 'e4 d6 d4 Nf6 Nc3 g6', x: 'Hitam membiarkan putih membangun pusat lalu menyerangnya dari sisi (fianchetto gajah g7).' },
+    { n: 'King\'s Indian', side: 'b', m: 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6', x: 'Hitam mengizinkan pusat besar lalu menyerangnya. Banyak game berakhir dengan serangan raja tajam.' },
+    { n: 'Nimzo-Indian', side: 'b', m: 'd4 Nf6 c4 e6 Nc3 Bb4', x: 'Gajah b4 menusuk kuda c3 dan mencegah e4. Salah satu pembelaan paling terhormat terhadap 1.d4.' },
+    { n: 'Slav Defense', side: 'b', m: 'd4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4', x: 'Mendukung d5 dengan c6 sehingga gajah c8 tetap bebas. Sangat solid.' }
+  ];
+  function openOpening(i) {
+    const o = OPENINGS[i], r = parsePGN(o.m); if (r.error) return toast('Data pembukaan rusak');
+    stats.flags.opens = stats.flags.opens || {}; stats.flags.opens[o.n] = 1; jset('chess7_stats', stats); checkAch();
+    modal(box => {
+      box.append(el('h2', '', o.n), el('p', '', o.x), el('p', '', 'Langkah: ' + r.game.history.map((h, k) => (k % 2 ? '' : (k / 2 + 1) + '. ') + h.san).join(' ')));
+      const b = el('div', 'btns');
+      b.append(btn('Lihat di papan', 'primary', () => { closeModal(); startStudy(r.game, {}, [], 'Pembukaan: ' + o.n); }),
+        btn('Main dari posisi ini vs komputer', 'secondary', () => {
+          closeModal(); S.mode = 'single'; S.level = +opt.level; S.customFen = r.game.fen();
+          S.train = { id: 'op', custom: true, name: o.n, fen: r.game.fen(), goal: `Lanjutkan ${o.n} — kamu bermain ${o.side === 'w' ? 'Putih' : 'Hitam'}` };
+          opt.color = o.side; opt.stc = '0,0'; newGame();
+        }), btn('Tutup', 'secondary', closeModal));
+      box.appendChild(b);
+    });
+  }
+  const _rl = renderLearn;
+  renderLearn = function () { _rl(); const O = $('#open-list'); O.textContent = ''; OPENINGS.forEach((o, i) => { const row = el('div', 'room'), g = el('div', 'grow'); g.append(el('b', '', o.n), el('small', '', (o.side === 'w' ? '♔ Putih' : '♚ Hitam') + ' · ' + o.m.split(' ').length + ' ply')); row.append(g, btn('Pelajari', 'mini', () => openOpening(i))); O.appendChild(row); }); };
+
   /* ---------- init ---------- */
   applySettings();
-  Icons.apply(); syncSoundBtns();
+  Icons.apply(); syncSoundBtns(); updateResume();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
   $('#inp-name').value = ChessNet.store('chess7_name') || '';
   const joinCode = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);

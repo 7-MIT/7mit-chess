@@ -252,3 +252,20 @@ body[data-pieces=wood] .pc.b{color:#4d2e14;-webkit-text-stroke:1px #1d0f04;text-
 .achv.lock{opacity:.5;filter:grayscale(1)}.achv .ic{width:1.6rem;height:1.6rem;color:#f0c15d}
 .lesson p{text-align:left;line-height:1.5;margin:6px 0 12px}
 .rush{color:#f0c15d}
+
+/* ===== batch 6 ===== */
+#btn-resume.hidden{display:none}
+body[data-ui=light]{--bg:#f1f2f7;--panel:#fff;--panel2:#e7e9f2;--line:#d0d4e2;--text:#1c1e28;--mut:#5f6679}
+body[data-ui=light] .toast{background:#fffe;color:#1c1e28}
+body.blind #board .pc{visibility:hidden}
+body.nolast .sq.last::after{display:none}
+body[data-size=s] .boardwrap{max-width:min(100%,calc(100vh - 150px),460px)}
+body[data-size=l] .boardwrap{max-width:min(100%,calc(100vh - 100px),900px)}
+#eboard .pc,#cboard .pc{font-size:min(7vw,46px)}
+.epal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:6px 0 10px}
+.epal button{padding:2px 0}.epal button.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.epal .pc{position:static;font-size:1.9rem}
+.sq.ok::after{content:"";position:absolute;inset:0;background:rgba(80,200,120,.6)}
+.sq.no::after{content:"";position:absolute;inset:0;background:rgba(235,80,70,.6)}
+.spark{width:100%;height:60px;display:block;background:var(--bg);border-radius:8px;margin:6px 0}
+.setrow .seg{margin:0}
