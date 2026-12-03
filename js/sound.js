@@ -9,6 +9,12 @@
     if (ctx.state === 'suspended') ctx.resume().catch(() => { });
     return ctx;
   }
+  let master = null, vol = 0.8;
+  try { const v = parseFloat(localStorage.getItem('chess7_vol')); if (!isNaN(v)) vol = Math.min(1, Math.max(0, v)); } catch (e) { }
+  function out() {
+    if (!master) { master = ctx.createGain(); master.gain.value = vol; master.connect(ctx.destination); }
+    return master;
+  }
   function noise() {
     if (noiseBuf) return noiseBuf;
     const n = ctx.sampleRate * 0.25, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
@@ -26,16 +32,16 @@
     const src = ctx.createBufferSource(); src.buffer = noise();
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = o.freq; f.Q.value = o.q;
     const g = ctx.createGain(); env(g, t, 0.003, o.dur, o.gain);
-    src.connect(f); f.connect(g); g.connect(ctx.destination); src.start(t); src.stop(t + o.dur + 0.05);
+    src.connect(f); f.connect(g); g.connect(out()); src.start(t); src.stop(t + o.dur + 0.05);
     const s = ctx.createOscillator(); s.type = 'sine'; s.frequency.setValueAtTime(o.thud * 1.6, t); s.frequency.exponentialRampToValueAtTime(o.thud, t + 0.05);
     const g2 = ctx.createGain(); env(g2, t, 0.003, o.dur + 0.04, o.gain * 0.9);
-    s.connect(g2); g2.connect(ctx.destination); s.start(t); s.stop(t + o.dur + 0.1);
+    s.connect(g2); g2.connect(out()); s.start(t); s.stop(t + o.dur + 0.1);
   }
   function tone(t, freq, dur, type, gain, slideTo) {
     const o = ctx.createOscillator(); o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
     if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
     const g = ctx.createGain(); env(g, t, 0.01, dur, gain || 0.2);
-    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.05);
+    o.connect(g); g.connect(out()); o.start(t); o.stop(t + dur + 0.05);
   }
 
   const SOUNDS = {
@@ -66,6 +72,8 @@
       const c = ac(); if (!c) return;
       try { SOUNDS[kind](c.currentTime + 0.01); } catch (e) { }
     },
+    get volume() { return vol; },
+    set volume(v) { vol = Math.min(1, Math.max(0, v)); try { localStorage.setItem('chess7_vol', String(vol)); } catch (e) { } if (master) master.gain.value = vol; },
     unlock() { ac(); }
   };
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { if (on) ac(); }, { passive: true }));

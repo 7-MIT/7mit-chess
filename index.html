@@ -6,6 +6,8 @@
 <title>Catur 7MIT</title>
 <meta name="theme-color" content="#14151c">
 <link rel="stylesheet" href="css/style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 </head>
 <body data-theme="green">
 <div id="app">
@@ -133,7 +135,7 @@
         <div class="player top" id="pl-top"><span class="pname"></span><span class="captured"></span><span class="adv"></span><span class="clock hidden"></span></div>
         <div class="boardrow">
           <div id="evalbar" class="evalbar hidden" title="Evaluasi posisi"><div class="evfill"></div><span class="evnum">0.0</span></div>
-          <div id="board" class="board" aria-label="Papan catur"></div>
+          <div class="boardbox"><div id="board" class="board" aria-label="Papan catur"></div><svg id="arrows" class="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg></div>
         </div>
         <div class="player bottom" id="pl-bottom"><span class="pname"></span><span class="captured"></span><span class="adv"></span><span class="clock hidden"></span></div>
       </div>
