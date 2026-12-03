@@ -19,7 +19,7 @@
   /* ---------- penyimpanan: pengaturan & statistik ---------- */
   function jget(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
   function jset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
-  const settings = Object.assign({ theme: 'green', coords: true, hints: true, autoq: false, anim: true }, jget('chess7_settings', {}));
+  const settings = Object.assign({ theme: 'green', coords: true, hints: true, autoq: false, anim: true, premove: true }, jget('chess7_settings', {}));
   function applySettings() {
     document.body.dataset.theme = THEMES[settings.theme] ? settings.theme : 'green';
     document.body.classList.toggle('nocoords', !settings.coords);
@@ -50,7 +50,7 @@
   const S = {
     mode: null, game: null, my: 'w', flip: false, level: 2, sel: -1, hints: [], thinking: false, aiToken: 0,
     over: false, endInfo: null, view: null, hintMove: null, analysis: false, evalTok: 0,
-    prevLen: undefined, intro: false, net: null, puz: null, lc: null, lowSec: 0
+    prevLen: undefined, intro: false, net: null, puz: null, lc: null, lowSec: 0, premove: null
   };
   const opt = { level: '2', color: 'w', ocolor: 'r', tc: '300,0', stc: '0,0', ltc: '0,0' };
   const tcOf = () => opt.tc.split(',').map(Number);
@@ -157,6 +157,7 @@
       if (idx === S.sel && live) d.classList.add('sel');
       if (idx === kingSq) d.classList.add('chk');
       if (hm && (idx === hm.from || idx === hm.to)) d.classList.add('hm');
+      if (live && S.premove && (idx === S.premove.from || idx === S.premove.to)) d.classList.add('pre');
       const h = live && settings.hints ? S.hints.find(m => m.to === idx) : null;
       if (h) { d.classList.add('hint'); if (b[idx] || h.enpassant) d.classList.add('cap'); }
       d.textContent = '';
@@ -207,7 +208,8 @@
     if (S.mode === 'local') return { w: 'Pemain Putih', b: 'Pemain Hitam' };
     if (S.mode === 'puzzle') return { w: S.my === 'w' ? 'Kamu' : 'Lawan', b: S.my === 'b' ? 'Kamu' : 'Lawan' };
     const r = S.net.room;
-    return { w: (r.white_name || '…') + (S.my === 'w' ? ' (kamu)' : ''), b: (r.black_name || '…') + (S.my === 'b' ? ' (kamu)' : '') };
+    const you = c => (!S.net.spectator && S.my === c ? ' (kamu)' : ''), rt = x => (x ? ` (${x})` : '');
+    return { w: (r.white_name || '…') + rt(r.white_rating) + you('w'), b: (r.black_name || '…') + rt(r.black_rating) + you('b') };
   }
   function capturedBy(board) {
     const init = { P: 8, N: 2, B: 2, R: 2, Q: 1 }, cnt = { w: {}, b: {} };
@@ -239,7 +241,7 @@
     if (result === '1/2-1/2') title = 'Remis';
     else {
       const winner = result === '1-0' ? 'w' : 'b';
-      if (S.mode === 'single' || S.mode === 'online') title = winner === S.my ? 'Kamu menang!' : 'Kamu kalah';
+      if (S.mode === 'single' || (S.mode === 'online' && !S.net.spectator)) title = winner === S.my ? 'Kamu menang!' : 'Kamu kalah';
       else title = winner === 'w' ? 'Putih menang!' : 'Hitam menang!';
     }
     return { title, why };
@@ -292,7 +294,7 @@
       if (!on) continue;
       const online = S.mode === 'online', ms = online ? clockMs(col) : lcMs(col), playing = online ? S.net.room.status === 'playing' : !S.over;
       c.textContent = fmt(ms); c.classList.toggle('low', ms < 10000 && playing);
-      if (playing && col === S.my && S.mode !== 'local' && S.game.turn === col && ms > 0 && ms < 10000) {
+      if (playing && col === S.my && S.mode !== 'local' && !(S.mode === 'online' && S.net.spectator) && S.game.turn === col && ms > 0 && ms < 10000) {
         const sec = Math.ceil(ms / 1000);
         if (sec !== S.lowSec) { S.lowSec = sec; Sound.play('low'); }
       }
@@ -353,14 +355,38 @@
     if (S.over || S.thinking || S.view != null) return false;
     if (S.mode === 'single') return S.game.turn === S.my;
     if (S.mode === 'puzzle') return !S.puz.locked && S.game.turn === S.my;
-    if (S.mode === 'online') return S.net.room.status === 'playing' && S.game.turn === S.my && !S.net.pending;
+    if (S.mode === 'online') return !S.net.spectator && S.net.room.status === 'playing' && S.game.turn === S.my && !S.net.pending;
     return true;
+  }
+  function canPremove() {
+    if (S.over || S.view != null || !settings.premove) return false;
+    if (S.mode === 'single') return S.thinking;
+    if (S.mode === 'online') return !S.net.spectator && S.net.room.status === 'playing' && (S.game.turn !== S.my || S.net.pending);
+    return false;
+  }
+  function premoveMoves(idx) {
+    const f = S.game.fen().split(' '); f[1] = S.my; f[3] = '-';
+    return new Chess.Position(f.join(' ')).legal().filter(m => m.from === idx);
+  }
+  function onSquarePre(idx) {
+    const p = S.game.board()[idx], h = S.hints.filter(m => m.to === idx);
+    if (S.sel >= 0 && h.length) return attempt(h);
+    if (p && (isWhite(p) ? 'w' : 'b') === S.my) { S.sel = idx; S.hints = premoveMoves(idx); S.premove = null; }
+    else { S.sel = -1; S.hints = []; S.premove = null; }
+    render();
+  }
+  function runPremove() {
+    const pm = S.premove; if (!pm || !canMove()) return;
+    S.premove = null;
+    const m = S.game.findMove(pm.from, pm.to, pm.promo);
+    if (m) doMove(m); else render();
   }
   let drag = null;
   function onDown(e, d) {
     if (e.button > 0) return;
     const idx = d._idx, p = S.game.board()[idx];
-    const own = canMove() && p && (isWhite(p) ? 'w' : 'b') === S.game.turn && (S.mode === 'local' || S.game.turn === S.my);
+    const color = p ? (isWhite(p) ? 'w' : 'b') : null;
+    const own = (canMove() && p && color === S.game.turn && (S.mode === 'local' || S.game.turn === S.my)) || (canPremove() && color === S.my);
     onSquare(idx);
     if (own) drag = { idx, x: e.clientX, y: e.clientY, active: false, ghost: null };
   }
@@ -388,7 +414,8 @@
   document.addEventListener('pointercancel', e => endDrag(e, true));
 
   function onSquare(idx) {
-    if (!canMove()) return;
+    if (!canMove()) { if (canPremove()) onSquarePre(idx); return; }
+    S.premove = null;
     const g = S.game, p = g.board()[idx];
     const h = S.hints.filter(m => m.to === idx);
     if (S.sel >= 0 && h.length) return attempt(h);
@@ -397,6 +424,7 @@
     render();
   }
   function attempt(ms) {
+    if (!canMove() && canPremove()) { S.premove = { from: ms[0].from, to: ms[0].to, promo: ms[0].promo ? 'Q' : null }; S.sel = -1; S.hints = []; return render(); }
     if (ms[0].promo) {
       if (settings.autoq) return doMove(ms.find(m => m.promo.toUpperCase() === 'Q'));
       const white = isWhite(ms[0].piece);
@@ -433,15 +461,16 @@
   }
   function endModal(st) {
     const t = resultText(st.result, st.reason);
-    const iWon = S.mode === 'local' ? st.result !== '1/2-1/2' : (st.result === '1-0') === (S.my === 'w');
+    const spec = S.mode === 'online' && S.net && S.net.spectator;
+    const iWon = (S.mode === 'local' || spec) ? st.result !== '1/2-1/2' : (st.result === '1-0') === (S.my === 'w');
     if (st.reason !== 'checkmate') Sound.play(st.result === '1/2-1/2' ? 'draw' : iWon ? 'win' : 'lose');
-    if (st.result !== '1/2-1/2' && iWon) setTimeout(confetti, 250);
+    if (st.result !== '1/2-1/2' && iWon && !spec) setTimeout(confetti, 250);
     modal(box => {
       let why = t.why || 'Permainan selesai';
       if (st.delta) why += ` · Rating ${st.delta.after} (${st.delta.after >= st.delta.before ? '+' : ''}${st.delta.after - st.delta.before})`;
       box.append(el('h2', '', t.title), el('p', '', why));
       const b = el('div', 'btns');
-      if (S.mode === 'online') b.appendChild(ibtn('repeat', 'Rematch', 'primary', offerRematch));
+      if (S.mode === 'online') { if (!spec) b.appendChild(ibtn('repeat', 'Rematch', 'primary', offerRematch)); }
       else b.appendChild(btn('Main lagi', 'primary', () => { closeModal(); newGame(); }));
       b.appendChild(btn('Lihat papan', 'secondary', closeModal));
       b.appendChild(btn('Menu utama', 'secondary', () => { closeModal(); leaveGame(true); }));
@@ -461,7 +490,7 @@
         const mover = S.game.turn;
         S.game.play(m); lcMoved(mover);
         const st = S.game.status();
-        if (st.over) finish(st); else render();
+        if (st.over) finish(st); else { render(); if (S.premove) setTimeout(runPremove, 0); }
       }, Math.max(0, 380 - (Date.now() - t0)));
     });
   }
@@ -521,11 +550,14 @@
     const m = S.mode, on = m === 'online';
     const vis = (id, v) => $(id).classList.toggle('hidden', !v);
     vis('#btn-undo', m === 'single' || m === 'local'); vis('#btn-new', m !== 'online'); vis('#btn-hint', m === 'single' || m === 'puzzle');
-    vis('#btn-analysis', m === 'single' || m === 'local'); vis('#btn-draw', on || m === 'single' || m === 'local'); vis('#btn-resign', on || m === 'single' || m === 'local');
+    vis('#btn-analysis', m === 'single' || m === 'local'); vis('#btn-draw', on || m === 'single' || m === 'local'); vis('#btn-resign', on || m === 'single' || m === 'local'); vis('#btn-takeback', on);
+    const spec = on && S.net.spectator;
+    if (spec) ['#btn-draw', '#btn-resign', '#btn-takeback'].forEach(i => $(i).classList.add('hidden'));
+    $('#chat').classList.toggle('ro', !!spec); $('#tb-offer').classList.add('hidden'); S.premove = null;
     if (m !== 'single' && m !== 'local') S.lc = null;
     vis('#btn-skip', m === 'puzzle'); vis('#btn-export', m !== 'puzzle'); vis('#chat', on);
     $('#btn-claim').classList.add('hidden'); $('#draw-offer').classList.add('hidden'); $('#game-conn').classList.add('hidden');
-    $('#game-title').textContent = m === 'single' ? 'Lawan Komputer' : m === 'local' ? '2 Pemain (Lokal)' : m === 'online' ? (S.net.room.name || 'Online') : 'Puzzle';
+    $('#game-title').textContent = m === 'single' ? 'Lawan Komputer' : m === 'local' ? '2 Pemain (Lokal)' : m === 'online' ? ((S.net.spectator ? 'Menonton · ' : '') + (S.net.room.name || 'Online')) : 'Puzzle';
     S.sel = -1; S.hints = []; S.over = false; S.endInfo = null; S.flip = false; S.view = null; S.hintMove = null; vcache = null;
     if (m === 'online') initChat();
   }
@@ -645,13 +677,14 @@
   async function refreshLobby() {
     const box = $('#room-list'), pill = $('#net-status');
     try {
+      refreshLive();
       const rooms = await ChessNet.list();
       pill.textContent = 'server.7mit · online'; pill.className = 'pill ok';
       box.textContent = '';
       if (!rooms.length) { box.appendChild(el('div', 'empty', 'Belum ada server terbuka. Buat server baru atau cari lawan otomatis!')); return; }
       for (const r of rooms) {
         const row = el('div', 'room'), g = el('div', 'grow');
-        const host = r.white_name || r.black_name || '?';
+        const host = (r.white_name || r.black_name || '?') + ` (${r.white_rating || r.black_rating || '?'})`;
         g.append(el('b', '', r.name), el('small', '', `${host} · bermain ${r.white_name ? 'Putih' : 'Hitam'} · ${tcLabel(r)} · kode ${r.code}`));
         row.append(g, ibtn('swords', 'Gabung', 'secondary', () => joinRoom(r.id, null)));
         box.appendChild(row);
@@ -661,14 +694,31 @@
       box.textContent = ''; box.appendChild(el('div', 'empty', 'Tidak bisa terhubung ke server.7mit. Periksa koneksi internet.'));
     }
   }
+  async function refreshLive() {
+    const box = $('#live-list'); if (!box) return;
+    try {
+      const rooms = await ChessNet.listLive(); box.textContent = '';
+      if (!rooms.length) { box.appendChild(el('div', 'empty', 'Tidak ada game publik yang sedang berlangsung.')); return; }
+      for (const r of rooms) {
+        const row = el('div', 'room'), g = el('div', 'grow');
+        g.append(el('b', '', `${r.white_name} vs ${r.black_name}`), el('small', '', `${r.name} · ${tcLabel(r)} · ${(r.moves || []).length} langkah`));
+        row.append(g, ibtn('eye', 'Tonton', 'secondary', () => watchRoom(r.id))); box.appendChild(row);
+      }
+    } catch (e) { }
+  }
+  async function watchRoom(id) {
+    const res = await guarded(() => ChessNet.watch(id));
+    if (!res) return toast('Game tidak tersedia');
+    beginOnline({ room: res.room, now: res.now, color: 'w' }, false, true);
+  }
   function waitScreen(title, sub, code) {
     $('#wait-title').textContent = title; $('#wait-sub').textContent = sub; $('#wait-code').textContent = code || '';
     $('#wait-code').classList.toggle('hidden', !code); $('#btn-copy-link').classList.toggle('hidden', !code); show('wait');
   }
-  function beginOnline(res, waiting) {
-    S.mode = 'online'; S.my = res.color;
-    S.net = { offset: res.now ? res.now - Date.now() : 0, id: res.room.id, room: res.room, pending: false, busy: false, fails: 0, timer: null, offlineSince: 0, endShown: false, waiting, rm: null, switching: false };
-    ChessNet.store('chess7_room', res.room.id);
+  function beginOnline(res, waiting, spectator) {
+    S.mode = 'online'; S.my = res.color || 'w';
+    S.net = { offset: res.now ? res.now - Date.now() : 0, id: res.room.id, room: res.room, pending: false, busy: false, fails: 0, timer: null, offlineSince: 0, endShown: false, waiting, rm: null, switching: false, spectator: !!spectator };
+    if (!spectator) ChessNet.store('chess7_room', res.room.id);
     S.game = new Game(); S.over = false;
     if (res.room.status === 'playing' || res.room.status === 'finished') enterOnlineGame();
     else {
@@ -687,7 +737,7 @@
     const n = S.net; if (!n || n.busy || n.pending) return;
     n.busy = true;
     try {
-      const r = await ChessNet.sync(n.id);
+      const r = await (n.spectator ? ChessNet.watch(n.id) : ChessNet.sync(n.id));
       n.fails = 0; $('#game-conn').classList.add('hidden');
       if (!S.net || S.net !== n) return;
       if (!r) { toast('Room sudah tidak ada'); ChessNet.store('chess7_room', null); stopNet(); S.net = null; S.mode = null; show('online'); return; }
@@ -695,7 +745,7 @@
       n.oppOnline = r.opp_online; if (r.now) n.offset = r.now - Date.now();
       if (n.waiting && r.room.status !== 'waiting') { n.room = r.room; enterOnlineGame(); }
       else if (!n.waiting) applyRoom(r.room);
-      updateConn();
+      if (!n.spectator) updateConn();
     } catch (e) {
       n.fails++; if (n.fails >= 3) { const c = $('#game-conn'); c.textContent = 'koneksi terputus…'; c.className = 'pill warn'; }
     } finally { n.busy = false; }
@@ -713,7 +763,7 @@
     const n = S.net; if (!n || !room) return;
     n.room = room;
     const mv = room.moves || [];
-    const sig = [room.fen, room.status, room.result, room.draw_offer, room.white_name, room.black_name, mv.length, room.chat_n, room.rematch_by, room.rematch_id].join('|');
+    const sig = [room.fen, room.status, room.result, room.draw_offer, room.white_name, room.black_name, mv.length, room.chat_n, room.rematch_by, room.rematch_id, room.takeback_by].join('|');
     const same = !force && sig === n.sig; n.sig = sig;
     const changed = force || mv.length !== S.game.history.length || S.game.fen() !== room.fen;
     if (changed) {
@@ -724,18 +774,22 @@
         if (!m) break; g.play(m);
       }
       S.game = g; S.sel = -1; S.hints = []; vcache = null;
+      if (S.view != null && S.view > mv.length) S.view = null;
     }
     updateChat(room);
-    $('#draw-offer').classList.toggle('hidden', !(room.status === 'playing' && room.draw_offer && room.draw_offer !== S.my));
+    $('#draw-offer').classList.toggle('hidden', n.spectator || !(room.status === 'playing' && room.draw_offer && room.draw_offer !== S.my));
+    $('#tb-offer').classList.toggle('hidden', n.spectator || !(room.status === 'playing' && room.takeback_by && room.takeback_by !== S.my));
+    $('#btn-takeback').disabled = room.status !== 'playing' || mv.length === 0 || !!room.takeback_by;
+    if (n.tb && !room.takeback_by) { toast(mv.length < n.tbLen ? 'Takeback diterima' : 'Takeback ditolak'); n.tb = false; }
     $('#btn-draw').disabled = room.status !== 'playing';
     $('#btn-resign').disabled = room.status !== 'playing';
     if (room.status === 'finished') {
       S.over = true; S.endInfo = { result: room.result, reason: room.reason };
       if (!same) render();
-      if (!n.endShown) { n.endShown = true; ChessNet.store('chess7_room', null); recordResult('online', room.result, S.my); endModal(S.endInfo); }
+      if (!n.endShown) { n.endShown = true; ChessNet.store('chess7_room', null); if (!n.spectator) S.endInfo.delta = recordResult('online', room.result, S.my, S.my === 'w' ? room.black_rating : room.white_rating); endModal(S.endInfo); }
       $('#btn-claim').classList.add('hidden'); $('#game-conn').classList.add('hidden');
-      handleRematch(room);
-    } else { S.over = false; if (!same) render(); }
+      if (!n.spectator) handleRematch(room);
+    } else { S.over = false; if (!same) render(); if (S.premove) setTimeout(runPremove, 0); }
   }
 
   /* rematch */
@@ -784,13 +838,13 @@
   function updateChat(room) {
     const n = S.net, chat = room.chat || [];
     if (n.chatSeen === room.chat_n) return;
-    if (n.chatSeen !== undefined && chat.some(m => m.i > n.chatSeen && m.c !== S.my)) Sound.play('notify');
+    if (n.chatSeen !== undefined && !n.spectator && chat.some(m => m.i > n.chatSeen && m.c !== S.my)) Sound.play('notify');
     n.chatSeen = room.chat_n;
     const log = $('#chat-log'); log.textContent = '';
     if (!chat.length) log.appendChild(el('div', 'none', 'Belum ada pesan'));
     for (const m of chat) {
-      const row = el('div', 'm' + (m.c === S.my ? ' me' : '')), who = m.c === 'w' ? room.white_name : room.black_name;
-      row.append(el('b', '', (m.c === S.my ? 'Kamu' : who || 'Lawan') + ': '), document.createTextNode(m.t)); log.appendChild(row);
+      const mine = m.c === S.my && !n.spectator, row = el('div', 'm' + (mine ? ' me' : '')), who = m.c === 'w' ? room.white_name : room.black_name;
+      row.append(el('b', '', (mine ? 'Kamu' : who || 'Lawan') + ': '), document.createTextNode(m.t)); log.appendChild(row);
     }
     log.scrollTop = log.scrollHeight;
   }
@@ -802,7 +856,7 @@
   async function guarded(fn) { try { return await fn(); } catch (e) { toast(e.message || 'Terjadi kesalahan'); } }
   async function joinRoom(id, code) {
     const name = getName();
-    const res = await guarded(() => ChessNet.join(name, id, code));
+    const res = await guarded(() => ChessNet.join(name, id, code, stats.rating.online));
     if (res) beginOnline(res, false);
   }
   async function resume() {
@@ -883,6 +937,15 @@
       else toast('Komputer menolak remis');
     });
   };
+  $('#btn-takeback').onclick = () => guarded(async () => {
+    const r = await ChessNet.takeback(S.net.id, 'offer'); S.net.tb = true; S.net.tbLen = (r.moves || []).length; applyRoom(r); toast('Permintaan takeback dikirim');
+  });
+  $('#btn-tb-yes').onclick = () => guarded(async () => {
+    const room = S.net.room, len = (room.moves || []).length, k = Math.min(room.turn === room.takeback_by ? 2 : 1, len);
+    const g = new Game(); for (let i = 0; i < len - k; i++) g.play(S.game.history[i].move);
+    applyRoom(await ChessNet.takeback(S.net.id, 'accept', g.fen()));
+  });
+  $('#btn-tb-no').onclick = () => guarded(async () => applyRoom(await ChessNet.takeback(S.net.id, 'decline')));
   $('#btn-draw-yes').onclick = () => guarded(async () => applyRoom(await ChessNet.draw(S.net.id, 'accept')));
   $('#btn-draw-no').onclick = () => guarded(async () => applyRoom(await ChessNet.draw(S.net.id, 'decline')));
   $('#btn-claim').onclick = () => guarded(async () => applyRoom(await ChessNet.claim(S.net.id)));
@@ -908,13 +971,13 @@
 
   $('#btn-auto').onclick = async () => {
     const name = getName(); $('#btn-auto').disabled = true;
-    const res = await guarded(() => ChessNet.quick(name, ...tcOf()));
+    const res = await guarded(() => ChessNet.quick(name, ...tcOf(), stats.rating.online));
     $('#btn-auto').disabled = false;
     if (res) beginOnline(res, res.room.status === 'waiting');
   };
   $('#btn-create').onclick = async () => {
     const name = getName();
-    const res = await guarded(() => ChessNet.create(name, $('#inp-room').value, opt.ocolor === 'r' ? 'r' : opt.ocolor, $('#chk-public').checked, ...tcOf()));
+    const res = await guarded(() => ChessNet.create(name, $('#inp-room').value, opt.ocolor === 'r' ? 'r' : opt.ocolor, $('#chk-public').checked, ...tcOf(), stats.rating.online));
     if (res) beginOnline(res, true);
   };
   $('#btn-join-code').onclick = () => { const c = $('#inp-code').value.trim(); if (c.length < 5) return toast('Masukkan 5 karakter kode'); joinRoom(null, c); };

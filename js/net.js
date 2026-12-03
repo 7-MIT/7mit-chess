@@ -32,9 +32,9 @@
   const T = () => ({ p_token: token() });
   const api = {
     store, token,
-    create: (name, roomName, color, pub, base, inc) => rpc('chess_create_room', { ...T(), p_name: name, p_room_name: roomName, p_color: color, p_public: pub, p_base: base, p_inc: inc }),
-    join: (name, roomId, code) => rpc('chess_join_room', { ...T(), p_name: name, p_room_id: roomId || null, p_code: code || null }),
-    quick: (name, base, inc) => rpc('chess_quick_match', { ...T(), p_name: name, p_base: base, p_inc: inc }),
+    create: (name, roomName, color, pub, base, inc, rating) => rpc('chess_create_room', { ...T(), p_name: name, p_room_name: roomName, p_color: color, p_public: pub, p_base: base, p_inc: inc, p_rating: rating || 800 }),
+    join: (name, roomId, code, rating) => rpc('chess_join_room', { ...T(), p_name: name, p_room_id: roomId || null, p_code: code || null, p_rating: rating || 800 }),
+    quick: (name, base, inc, rating) => rpc('chess_quick_match', { ...T(), p_name: name, p_base: base, p_inc: inc, p_rating: rating || 800 }),
     sync: roomId => rpc('chess_sync', { ...T(), p_room_id: roomId }),
     move: (roomId, fen, san, from, to, result, reason) => rpc('chess_move', { ...T(), p_room_id: roomId, p_fen: fen, p_san: san, p_from: from, p_to: to, p_result: result, p_reason: reason }),
     resign: roomId => rpc('chess_resign', { ...T(), p_room_id: roomId }),
@@ -43,6 +43,9 @@
     leave: roomId => rpc('chess_leave', { ...T(), p_room_id: roomId }),
     chat: (roomId, text) => rpc('chess_chat', { ...T(), p_room_id: roomId, p_text: text }),
     rematch: (roomId, action) => rpc('chess_rematch', { ...T(), p_room_id: roomId, p_action: action }),
+    takeback: (roomId, action, fen) => rpc('chess_takeback', { ...T(), p_room_id: roomId, p_action: action, p_fen: fen || null }),
+    watch: roomId => rpc('chess_watch', { p_room_id: roomId }),
+    listLive: () => rpc('chess_list_live', {}),
     list: () => rpc('chess_list_rooms', {})
   };
   root.ChessNet = api;

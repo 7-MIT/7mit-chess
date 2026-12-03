@@ -92,6 +92,10 @@
       <button class="secondary" id="btn-create">Buat Server</button>
     </div>
     <div class="card">
+      <div class="row"><h3>Game Berlangsung</h3></div>
+      <div id="live-list" class="rooms"><div class="empty">Memuat…</div></div>
+    </div>
+    <div class="card">
       <div class="row"><h3>Pilih Server</h3><button class="mini" id="btn-refresh" aria-label="Segarkan"><i data-icon="refresh-cw"></i></button></div>
       <div id="room-list" class="rooms"><div class="empty">Memuat…</div></div>
       <div class="join-code">
@@ -145,6 +149,7 @@
         </div>
         <div class="actions">
           <button id="btn-undo"><i data-icon="undo-2"></i> Undo</button>
+          <button id="btn-takeback" class="hidden"><i data-icon="undo-2"></i> Takeback</button>
           <button id="btn-flip"><i data-icon="arrow-up-down"></i> Putar</button>
           <button id="btn-hint" class="hidden"><i data-icon="lightbulb"></i> Petunjuk</button>
           <button id="btn-analysis" class="hidden"><i data-icon="gauge"></i> Analisis</button>
@@ -155,6 +160,8 @@
           <button id="btn-new"><i data-icon="rotate-ccw"></i> Baru</button>
           <button id="btn-export"><i data-icon="share-2"></i> Ekspor</button>
         </div>
+        <div id="tb-offer" class="offer hidden">Lawan minta membatalkan langkah (takeback)
+          <span><button id="btn-tb-yes">Terima</button><button id="btn-tb-no">Tolak</button></span></div>
         <div id="draw-offer" class="offer hidden">Lawan menawarkan remis
           <span><button id="btn-draw-yes">Terima</button><button id="btn-draw-no">Tolak</button></span></div>
         <div id="chat" class="chat hidden">

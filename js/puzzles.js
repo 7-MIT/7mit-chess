@@ -149,4 +149,13 @@ self.PUZZLES = [{"id":1,"fen":"8/B1pkbb2/2p2q1p/8/Pn2p3/3Pp2P/2P1P1P1/R1K2BR1 b 
 {"id":148,"fen":"6k1/2RB4/3B4/8/3P4/3P2PP/5P1K/2R5 w - - 1 44","n":2,"side":"w","solution":"Be6+"},
 {"id":149,"fen":"8/R1RB1k2/3B4/8/3P1P2/3P2PP/7K/8 w - - 1 47","n":2,"side":"w","solution":"Bf5+"},
 {"id":150,"fen":"8/R1RB4/6k1/4B3/3P1P2/3P2PP/7K/8 w - - 3 48","n":2,"side":"w","solution":"Bg4"},
-{"id":151,"fen":"8/5R2/4k3/1B6/3P1P2/3P2PP/R5K1/8 w - - 6 54","n":2,"side":"w","solution":"Bc4+"}];
+{"id":151,"fen":"8/5R2/4k3/1B6/3P1P2/3P2PP/R5K1/8 w - - 6 54","n":2,"side":"w","solution":"Bc4+"},
+{"id":152,"fen":"1r3k2/p1p5/2Q5/1P2PP2/1r3n2/1P3R2/1K6/7R w - - 11 47","n":2,"side":"w","solution":"Rh8+"},
+{"id":153,"fen":"8/p5k1/1r6/1pQ1PP2/5R2/1PK5/8/3R4 w - - 2 53","n":2,"side":"w","solution":"Qe7+"},
+{"id":154,"fen":"8/4kP2/8/p1r1P3/1p6/1P2K3/3R1R2/8 w - - 1 66","n":2,"side":"w","solution":"f8=Q+"},
+{"id":155,"fen":"4r3/8/5Q2/p2k4/1p6/1P1K4/3R1R2/8 w - - 4 70","n":2,"side":"w","solution":"Rf5+"},
+{"id":156,"fen":"5n2/p1pk4/5r1p/4Q3/P3P2p/1N5P/1P3P2/2R3RK w - - 1 38","n":2,"side":"w","solution":"Rxc7+"},
+{"id":157,"fen":"1R6/8/2N5/Q2KP2p/7p/5k1P/1P6/8 w - - 3 67","n":2,"side":"w","solution":"Qd2"},
+{"id":158,"fen":"r2qkb1r/p2nn3/1p2b1p1/1Npp3p/P3PB1P/3P4/1PP2PPR/R2QKB2 w Qkq c6 0 13","n":2,"side":"w","solution":"Nd6#"},
+{"id":159,"fen":"6r1/8/4q2k/7p/p4p1P/n7/P4K2/8 b - - 1 55","n":2,"side":"b","solution":"Qe3+"},
+{"id":160,"fen":"r5k1/1b3pp1/5n2/p2N2Q1/rp3PPP/3N4/PPP4K/R5R1 w - - 2 34","n":2,"side":"w","solution":"Nxf6+"}];
