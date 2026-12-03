@@ -28,7 +28,7 @@
     jset('chess7_settings', settings);
   }
   const animOn = () => settings.anim && !REDUCED;
-  const stats = Object.assign({ single: { w: 0, l: 0, d: 0 }, online: { w: 0, l: 0, d: 0 }, local: { n: 0 }, puzzles: [], rating: { single: 800, online: 800, puzzle: 800 } }, jget('chess7_stats', {}));
+  const stats = Object.assign({ single: { w: 0, l: 0, d: 0 }, online: { w: 0, l: 0, d: 0 }, local: { n: 0 }, puzzles: [], rating: { single: 800, online: 800, puzzle: 800 }, ach: [], train: [], beat: {}, flags: {}, daily: { day: 0, streak: 0 }, rush: 0 }, jget('chess7_stats', {}));
   stats.rating = Object.assign({ single: 800, online: 800, puzzle: 800 }, stats.rating);
   function updRating(kind, oppElo, score) {
     const r = stats.rating[kind], e = 1 / (1 + Math.pow(10, (oppElo - r) / 400)), k = r < 1200 ? 32 : 24;
@@ -41,9 +41,10 @@
     else {
       const k = result === '1/2-1/2' ? 'd' : ((result === '1-0') === (my === 'w') ? 'w' : 'l');
       stats[kind][k]++;
+      if (kind === 'single' && k === 'w') stats.beat[S.level] = 1;
       delta = updRating(kind, kind === 'single' ? BOTS[S.level].elo : (oppElo || 800), k === 'w' ? 1 : k === 'd' ? .5 : 0);
     }
-    jset('chess7_stats', stats);
+    jset('chess7_stats', stats); checkAch();
     return delta;
   }
 
@@ -63,10 +64,13 @@
     if (name === 'online') startLobby(); else stopLobby();
     if (name === 'stats') renderStats();
     if (name === 'study') renderHist();
+    if (name === 'puzzle') renderPuzzleHub();
+    if (name === 'learn') renderLearn();
+    if (name === 'achv') renderAch();
   }
   let toastT;
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 2800); }
-  function modal(build) { const box = $('#modal-box'); box.textContent = ''; box.style.textAlign = ''; build(box); $('#modal').classList.remove('hidden'); }
+  function modal(build) { const box = $('#modal-box'); box.textContent = ''; box.className = 'modal-box'; box.style.textAlign = ''; build(box); $('#modal').classList.remove('hidden'); }
   function closeModal() { $('#modal').classList.add('hidden'); }
   const modalOpen = () => !$('#modal').classList.contains('hidden');
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -366,6 +370,7 @@
   function doHint() {
     if (!canMove()) return;
     if (S.mode === 'puzzle') {
+      S.puz.hinted = true;
       const ms = ChessAI.matingMoves(S.game.pos, S.puz.remaining);
       if (ms[0]) S.hintMove = { from: ms[0].from, to: -1 };
       return render();
@@ -495,7 +500,8 @@
   }
   function finish(st) {
     S.over = true; S.endInfo = st;
-    if (S.mode === 'single') st.delta = recordResult('single', st.result, S.my); else if (S.mode === 'local' && !S.study) recordResult('local', st.result);
+    if (S.mode === 'single' && S.train) { if (st.result !== '1/2-1/2' && (st.result === '1-0') === (S.my === 'w') && !stats.train.includes(S.train.id)) { stats.train.push(S.train.id); jset('chess7_stats', stats); checkAch(); } }
+    else if (S.mode === 'single') st.delta = recordResult('single', st.result, S.my); else if (S.mode === 'local' && !S.study) recordResult('local', st.result);
     render(); endModal(st);
   }
   function endModal(st) {
@@ -543,19 +549,25 @@
     for (let i = 1; i <= n; i++) { const k = (from + i + n) % n; if (!stats.puzzles.includes(list[k].id)) return k; }
     return (from + 1) % n;
   }
-  function startPuzzle(idx) {
+  function startPuzzle(idx, o) {
+    o = o || {};
     const list = puzzles(); if (!list.length) return toast('Puzzle belum tersedia');
     const p = list[idx];
+    if (!o.rush) S.rush = null;
     S.mode = 'puzzle'; S.aiToken++; S.thinking = false;
-    S.game = new Game(p.fen); S.my = p.side; S.puz = { idx, p, remaining: p.n, locked: false };
+    S.game = new Game(p.fen); S.my = p.side; S.puz = { idx, p, remaining: p.n, locked: false, daily: !!o.daily, rated: !o.rush && !stats.puzzles.includes(p.id), failed: false, hinted: false };
     S.prevLen = undefined; S.intro = true;
     setupGameUI(); $('#game-title').textContent = `Puzzle ${p.id} · mat dalam ${p.n}`;
+    if (S.rush) { $('#btn-skip').classList.add('hidden'); $('#btn-hint').classList.add('hidden'); rushTitle(); }
     show('game'); render();
   }
   function puzzleMove(m) {
     const pz = S.puz, pos = S.game.pos;
     if (!ChessAI.matesWith(pos, m, pz.remaining)) {
-      Sound.play('illegal'); toast('Bukan langkah terbaik — coba lagi');
+      Sound.play('illegal');
+      if (S.rush) { S.rush.strikes++; toast('Salah! ✘ ' + S.rush.strikes + '/3'); rushTitle(); if (S.rush.strikes >= 3) return rushEnd(); return startPuzzle(rushPick(), { rush: true }); }
+      if (S.puz.rated && !S.puz.failed) { S.puz.failed = true; updRating('puzzle', S.puz.p.n === 1 ? 900 : 1300, 0); jset('chess7_stats', stats); }
+      toast('Bukan langkah terbaik — coba lagi');
       boardEl.classList.remove('shake'); void boardEl.offsetWidth; boardEl.classList.add('shake');
       return render();
     }
@@ -571,13 +583,18 @@
   }
   function puzzleSolved(st) {
     S.over = true; S.endInfo = st;
-    const id = S.puz.p.id;
-    if (!stats.puzzles.includes(id)) { stats.puzzles.push(id); jset('chess7_stats', stats); }
+    const id = S.puz.p.id, pz = S.puz; let delta = null;
+    if (S.rush) { S.rush.score++; rushTitle(); Sound.play('correct'); render(); setTimeout(() => { if (S.rush && S.mode === 'puzzle') startPuzzle(rushPick(), { rush: true }); }, 700); return; }
+    if (pz.rated && !pz.failed && !pz.hinted) delta = updRating('puzzle', pz.p.n === 1 ? 900 : 1300, 1);
+    if (!stats.puzzles.includes(id)) stats.puzzles.push(id);
+    let dnote = '';
+    if (pz.daily) { const day = Math.floor(Date.now() / 864e5); if (stats.daily.day !== day) { stats.daily.streak = stats.daily.day === day - 1 ? stats.daily.streak + 1 : 1; stats.daily.day = day; } dnote = ` Streak harian: ${stats.daily.streak} hari.`; }
+    jset('chess7_stats', stats); checkAch();
     render();
     setTimeout(() => {
       Sound.play('correct'); confetti();
       modal(box => {
-        box.append(el('h2', '', 'Puzzle selesai!'), el('p', '', `Terpecahkan ${stats.puzzles.length} dari ${puzzles().length} puzzle.`));
+        box.append(el('h2', '', 'Puzzle selesai!'), el('p', '', `Terpecahkan ${stats.puzzles.length} dari ${puzzles().length} puzzle.` + (delta ? ` Rating puzzle ${delta.after} (${delta.after >= delta.before ? '+' : ''}${delta.after - delta.before}).` : '') + dnote));
         const b = el('div', 'btns');
         b.append(btn('Puzzle berikutnya', 'primary', () => { closeModal(); startPuzzle(nextPuzzleIdx(S.puz.idx)); }),
           btn('Lihat papan', 'secondary', closeModal), btn('Menu utama', 'secondary', () => { closeModal(); leaveGame(true); }));
@@ -600,25 +617,28 @@
     vis('#btn-review', m !== 'puzzle'); vis('#btn-skip', m === 'puzzle'); vis('#btn-export', m !== 'puzzle'); vis('#chat', on);
     $('#btn-claim').classList.add('hidden'); $('#draw-offer').classList.add('hidden'); $('#game-conn').classList.add('hidden');
     $('#game-title').textContent = m === 'single' ? 'Lawan Komputer' : m === 'local' ? '2 Pemain (Lokal)' : m === 'online' ? ((S.net.spectator ? 'Menonton · ' : '') + (S.net.room.name || 'Online')) : 'Puzzle';
+    S.arrows = []; S.marks.clear(); $('#game-title').classList.remove('rush');
     S.sel = -1; S.hints = []; S.over = false; S.endInfo = null; S.flip = false; S.view = null; S.hintMove = null; vcache = null;
     if (m === 'online') initChat();
   }
   function newGame() {
     S.aiToken++; S.thinking = false;
-    S.game = new Game(); S.prevLen = undefined; S.intro = true;
+    S.game = new Game(S.customFen || undefined); S.prevLen = undefined; S.intro = true;
     if (S.mode === 'single') { S.my = opt.color === 'r' ? (Math.random() < .5 ? 'w' : 'b') : opt.color; }
     lcSetup(S.mode === 'single' ? opt.stc : S.mode === 'local' ? opt.ltc : null);
-    setupGameUI(); show('game'); render();
-    if (S.mode === 'single' && S.my === 'b') aiMove();
+    setupGameUI(); if (S.train) $('#game-title').textContent = 'Latihan: ' + S.train.name;
+    show('game'); render();
+    if (S.train) toast(S.train.goal);
+    if (S.mode === 'single' && S.my !== S.game.turn) aiMove();
   }
-  function startMode(mode) { S.mode = mode; S.level = +opt.level; newGame(); }
+  function startMode(mode) { S.mode = mode; S.level = +opt.level; S.customFen = null; S.train = null; newGame(); }
 
   function leaveGame(force) {
     const n = S.net;
     const go = () => {
       S.aiToken++; S.thinking = false;
       if (S.mode === 'online' && n) { stopNet(); if (n.room.status !== 'finished') ChessNet.leave(n.id).catch(() => { }); ChessNet.store('chess7_room', null); S.net = null; }
-      S.mode = null; S.puz = null; show('menu');
+      S.mode = null; S.puz = null; S.rush = null; show('menu');
     };
     if (S.mode === 'online' && n && n.room.status === 'playing' && !force) {
       modal(box => {
@@ -953,7 +973,7 @@
   seg('#seg-level', 'level'); seg('#seg-tc', 'tc'); seg('#seg-color', 'color'); seg('#seg-ocolor', 'ocolor');
   seg('#seg-stc', 'stc'); seg('#seg-ltc', 'ltc');
   $('#btn-start-local').onclick = () => startMode('local');
-  $('#btn-puzzle').onclick = () => { const list = puzzles(); if (!list.length) return toast('Puzzle belum tersedia'); startPuzzle(nextPuzzleIdx(-1)); };
+  $('#btn-puzzle').onclick = () => show('puzzle');
   $('#btn-start-single').onclick = () => startMode('single');
   $('#btn-leave').onclick = () => leaveGame();
   $('#btn-flip').onclick = () => { S.flip = !S.flip; render(); };
@@ -966,6 +986,135 @@
   $('#btn-hint').onclick = doHint;
   $('#btn-analysis').onclick = () => { S.analysis = !S.analysis; render(); };
   $('#btn-export').onclick = openExport;
+
+  /* ---------- hub puzzle, rush, harian ---------- */
+  const dayNo = () => Math.floor(Date.now() / 864e5);
+  function renderPuzzleHub() {
+    const list = puzzles(), head = $('#pz-head'), done = stats.daily.day === dayNo();
+    head.textContent = '';
+    const st = el('div', 'pzstat');
+    for (const [v, l] of [[stats.rating.puzzle, 'Rating puzzle'], [`${stats.puzzles.length}/${list.length}`, 'Selesai'], [stats.rush, 'Rekor Rush']]) { const d = el('div'); d.append(el('b', '', String(v)), el('small', '', l)); st.appendChild(d); }
+    head.appendChild(st);
+    const b = el('div', 'btns');
+    b.append(ibtn('puzzle', 'Lanjutkan puzzle berikutnya', 'primary', () => startPuzzle(nextPuzzleIdx(-1))),
+      ibtn('sparkles', done ? `Puzzle Harian ✓ (streak ${stats.daily.streak})` : `Puzzle Harian (streak ${stats.daily.streak})`, 'secondary', () => startPuzzle(dayNo() % list.length, { daily: true })),
+      ibtn('zap', 'Puzzle Rush · 3 menit, 3 nyawa', 'secondary', startRush));
+    head.appendChild(b);
+    const grid = $('#pz-grid'); grid.textContent = '';
+    list.forEach((p, i) => { const c = el('button', (stats.puzzles.includes(p.id) ? 'ok ' : '') + (p.n === 2 ? 'm2' : ''), String(p.id)); c.title = `Mat dalam ${p.n}`; c.onclick = () => startPuzzle(i); grid.appendChild(c); });
+  }
+  function rushPick() {
+    const r = S.rush, list = puzzles(), want = r.score < 6 ? 1 : (Math.random() < .5 ? 1 : 2);
+    let pool = list.map((p, i) => i).filter(i => list[i].n === want && !r.used.has(i));
+    if (!pool.length) pool = list.map((p, i) => i).filter(i => !r.used.has(i));
+    if (!pool.length) { r.used.clear(); pool = list.map((p, i) => i); }
+    const i = pool[Math.floor(Math.random() * pool.length)]; r.used.add(i); return i;
+  }
+  function startRush() {
+    if (!puzzles().length) return toast('Puzzle belum tersedia');
+    S.rushDone = false; S.rush = { end: Date.now() + 180000, strikes: 0, score: 0, used: new Set() };
+    startPuzzle(rushPick(), { rush: true });
+  }
+  function rushTitle() {
+    const r = S.rush; if (!r || S.mode !== 'puzzle') return;
+    const left = Math.max(0, Math.ceil((r.end - Date.now()) / 1000)), t = $('#game-title');
+    t.textContent = `Rush ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} · ✔ ${r.score} · ✘ ${r.strikes}/3`;
+    t.classList.add('rush');
+  }
+  setInterval(() => { const r = S.rush; if (!r || S.mode !== 'puzzle' || S.rushDone) return; rushTitle(); if (Date.now() >= r.end) rushEnd(); }, 500);
+  function rushEnd() {
+    const r = S.rush; if (!r || S.rushDone) return; S.rushDone = true; S.over = true; $('#game-title').classList.remove('rush');
+    const best = r.score > stats.rush; if (best) stats.rush = r.score; jset('chess7_stats', stats); checkAch();
+    Sound.play(r.score >= 5 ? 'win' : 'draw'); if (best && r.score) confetti();
+    modal(box => {
+      box.append(el('h2', '', `Rush selesai: ${r.score} puzzle`), el('p', '', best && r.score ? 'Rekor baru!' : `Rekor kamu: ${stats.rush}`));
+      const b = el('div', 'btns');
+      b.append(btn('Main lagi', 'primary', () => { closeModal(); S.rushDone = false; startRush(); }), btn('Menu puzzle', 'secondary', () => { closeModal(); S.rushDone = false; S.rush = null; leaveGame(true); show('puzzle'); }));
+      box.appendChild(b);
+    });
+  }
+
+  /* ---------- belajar ---------- */
+  const LESSONS = [
+    { t: 'Dasar: papan & bidak', fen: Chess.START_FEN, arrows: [['e2', 'e4']], x: 'Papan 8×8, putih jalan lebih dulu. Raja jalan 1 petak ke segala arah; Ratu bergerak lurus & diagonal sejauh mungkin; Benteng lurus; Gajah diagonal; Kuda berbentuk "L" dan boleh melompati bidak; Pion maju 1 petak (2 petak dari posisi awal) dan menangkap secara diagonal. Tujuan: skakmat raja lawan.' },
+    { t: 'Prinsip pembukaan', fen: Chess.START_FEN, arrows: [['e2', 'e4'], ['g1', 'f3'], ['f1', 'c4']], x: 'Tiga kebiasaan baik: 1) kuasai tengah dengan pion (e4/d4), 2) kembangkan kuda & gajah sebelum ratu, 3) rokade cepat agar raja aman. Hindari menggerakkan bidak yang sama berkali-kali dan jangan keluarkan ratu terlalu dini.' },
+    { t: 'Rokade', fen: 'r3k2r/pppq1ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 0 1', arrows: [['e1', 'g1']], x: 'Rokade memindahkan raja 2 petak ke arah benteng, lalu benteng melompat ke sisi seberang raja. Syarat: raja & benteng belum pernah bergerak, tidak ada bidak di antara mereka, raja tidak sedang skak dan tidak melewati/berakhir di petak yang diserang. Coba rokade putih (klik raja → g1) di papan ini.' },
+    { t: 'En passant', fen: 'rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3', arrows: [['e5', 'f6']], x: 'Jika pion lawan maju 2 petak dan mendarat tepat di samping pionmu, kamu boleh menangkapnya seolah-olah ia hanya maju 1 petak — tetapi hanya pada langkah berikutnya. Di sini hitam baru memainkan f7-f5; putih dapat menangkap dengan exf6.' },
+    { t: 'Promosi pion', fen: '8/4P1k1/8/8/8/8/6K1/8 w - - 0 1', arrows: [['e7', 'e8']], x: 'Pion yang mencapai baris terakhir harus berubah menjadi Ratu, Benteng, Gajah, atau Kuda. Hampir selalu Ratu terbaik, tetapi kadang kuda (underpromotion) menghindari stalemate atau memberi skak.' },
+    { t: 'Garpu kuda (fork)', fen: 'r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1', arrows: [['b5', 'c7']], x: 'Kuda menyerang dua bidak sekaligus. Nc7+ menyerang raja di e8 dan benteng di a8; raja harus lari, lalu kuda mengambil benteng. Selalu cari petak tempat kudamu menyerang dua target berharga.' },
+    { t: 'Tusukan (pin)', fen: '3qk3/8/5n2/6B1/8/8/8/4K3 w - - 0 1', arrows: [['g5', 'd8']], x: 'Gajah g5 "menusuk" kuda f6 ke ratu d8: kalau kuda pergi, ratu hilang. Bidak yang tertusuk sulit bergerak; tekan terus bidak yang tertusuk itu.' },
+    { t: 'Skakmat lorong belakang', fen: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', arrows: [['a1', 'a8']], x: 'Raja terkurung oleh pionnya sendiri di baris terakhir, sehingga satu benteng/ratu di baris itu sudah skakmat. Ra8# mengakhiri game. Beri raja "jendela" (h3/h6) agar tidak jadi korban.' },
+    { t: 'Nilai bidak & tips taktik', fen: Chess.START_FEN, arrows: [], x: 'Pion = 1, Kuda = 3, Gajah = 3, Benteng = 5, Ratu = 9. Sebelum melangkah, tanya: (1) apa ancaman lawan? (2) bidak apa yang tidak terlindungi? (3) adakah skak, tangkapan, atau ancaman yang bisa kupakai? Kebiasaan ini mencegah sebagian besar blunder.' }
+  ];
+  const TRAIN = [
+    { id: 'kq', name: 'Skakmat Ratu + Raja', fen: '8/8/8/4k3/8/8/8/3QK3 w - - 0 1', side: 'w', level: 2, goal: 'Skakmat raja hitam dengan Ratu + Raja. Hati-hati stalemate!' },
+    { id: 'kr', name: 'Skakmat Benteng + Raja', fen: '8/8/8/4k3/8/8/8/R3K3 w - - 0 1', side: 'w', level: 2, goal: 'Dorong raja hitam ke tepi papan dengan benteng & rajamu, lalu skakmat.' },
+    { id: 'krr', name: 'Skakmat Dua Benteng (tangga)', fen: '8/8/8/8/4k3/8/8/R3K2R w KQ - 0 1', side: 'w', level: 3, goal: 'Gunakan dua benteng bergantian untuk mendorong raja ke tepi (mat tangga).' },
+    { id: 'kbb', name: 'Skakmat Dua Gajah', fen: '8/8/8/4k3/8/8/8/2B1KB2 w - - 0 1', side: 'w', level: 2, goal: 'Dua gajah + raja bisa memaksa skakmat. Pojok mana pun cocok, gunakan raja untuk membantu.' },
+    { id: 'luc', name: 'Posisi Lucena (jembatan)', fen: '1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1', side: 'w', level: 4, goal: 'Menangkan! Petunjuk: Rd1+ lalu bangun "jembatan" dengan Rd4 agar rajamu bisa keluar dari perlindungan pion.' }
+  ];
+  function renderLearn() {
+    const L = $('#lesson-list'); L.textContent = '';
+    LESSONS.forEach((ls, i) => {
+      const row = el('div', 'room'), g = el('div', 'grow'); g.append(el('b', '', `${i + 1}. ${ls.t}`)); row.appendChild(g);
+      row.appendChild(btn('Buka', 'mini', () => openLesson(i))); L.appendChild(row);
+    });
+    const T = $('#train-list'); T.textContent = '';
+    TRAIN.forEach(t => {
+      const row = el('div', 'room'), g = el('div', 'grow'); g.append(el('b', '', (stats.train.includes(t.id) ? '✓ ' : '') + t.name), el('small', '', `Lawan ${BOTS[t.level].n}`));
+      row.append(g, btn('Latih', 'mini', () => startTraining(t))); T.appendChild(row);
+    });
+  }
+  function openLesson(i) {
+    const ls = LESSONS[i];
+    modal(box => {
+      box.classList.add('lesson'); box.append(el('h2', '', ls.t), el('p', '', ls.x));
+      const b = el('div', 'btns');
+      b.append(btn('Coba di papan', 'primary', () => { closeModal(); startStudy(new Game(ls.fen), {}, ls.arrows.map(([a, c]) => ({ from: sqIndex(a), to: sqIndex(c) })), 'Pelajaran: ' + ls.t); S.view = null; render(); }),
+        i + 1 < LESSONS.length ? btn('Pelajaran berikutnya', 'secondary', () => openLesson(i + 1)) : btn('Tutup', 'secondary', closeModal));
+      box.appendChild(b);
+    });
+    $('#modal-box').classList.add('lesson');
+  }
+  function startTraining(t) {
+    S.mode = 'single'; S.level = t.level; S.customFen = t.fen; S.train = t; opt.color = t.side; opt.stc = '0,0'; newGame();
+  }
+
+  /* ---------- pencapaian ---------- */
+  const ACH = [
+    { id: 'w1', n: 'Kemenangan pertama', d: 'Menang melawan komputer', ok: () => stats.single.w >= 1 },
+    { id: 'w10', n: 'Pemburu bot', d: '10 kemenangan vs komputer', ok: () => stats.single.w >= 10 },
+    { id: 'beat4', n: 'Penakluk Sulit', d: 'Kalahkan bot Sulit', ok: () => !!stats.beat[4] },
+    { id: 'beat6', n: 'Penakluk Master', d: 'Kalahkan bot Master', ok: () => !!stats.beat[6] },
+    { id: 'on1', n: 'Debut online', d: 'Menang pertama secara online', ok: () => stats.online.w >= 1 },
+    { id: 'on10', n: 'Jagoan online', d: '10 kemenangan online', ok: () => stats.online.w >= 10 },
+    { id: 'loc5', n: 'Teman bermain', d: 'Main 5 game lokal', ok: () => stats.local.n >= 5 },
+    { id: 'r1000', n: 'Rating 1000', d: 'Capai rating 1000 (komputer/online)', ok: () => Math.max(stats.rating.single, stats.rating.online) >= 1000 },
+    { id: 'r1200', n: 'Rating 1200', d: 'Capai rating 1200 (komputer/online)', ok: () => Math.max(stats.rating.single, stats.rating.online) >= 1200 },
+    { id: 'p10', n: 'Pemecah puzzle', d: 'Selesaikan 10 puzzle', ok: () => stats.puzzles.length >= 10 },
+    { id: 'p50', n: 'Ahli taktik', d: 'Selesaikan 50 puzzle', ok: () => stats.puzzles.length >= 50 },
+    { id: 'pall', n: 'Tuntas!', d: 'Selesaikan semua puzzle', ok: () => puzzles().length > 0 && stats.puzzles.length >= puzzles().length },
+    { id: 'pr1000', n: 'Rating puzzle 1000', d: 'Capai rating puzzle 1000', ok: () => stats.rating.puzzle >= 1000 },
+    { id: 'rush10', n: 'Rush 10', d: 'Skor 10 di Puzzle Rush', ok: () => stats.rush >= 10 },
+    { id: 'dly3', n: 'Rajin harian', d: 'Streak puzzle harian 3 hari', ok: () => stats.daily.streak >= 3 },
+    { id: 'train1', n: 'Murid endgame', d: 'Selesaikan 1 latihan endgame', ok: () => stats.train.length >= 1 },
+    { id: 'train5', n: 'Master endgame', d: 'Selesaikan semua latihan endgame', ok: () => stats.train.length >= TRAIN.length },
+    { id: 'rev', n: 'Analis', d: 'Tinjau sebuah game', ok: () => !!stats.flags.reviewed },
+    { id: 'imp', n: 'Kolektor', d: 'Impor PGN/FEN', ok: () => !!stats.flags.imported }
+  ];
+  function checkAch() {
+    let any = false;
+    for (const a of ACH) if (!stats.ach.includes(a.id) && a.ok()) { stats.ach.push(a.id); any = true; setTimeout(() => { toast('🏆 Pencapaian: ' + a.n); Sound.play('notify'); }, 600); }
+    if (any) jset('chess7_stats', stats);
+  }
+  function renderAch() {
+    $('#ach-sum').textContent = `${stats.ach.length} dari ${ACH.length} terbuka`;
+    const L = $('#ach-list'); L.textContent = '';
+    ACH.forEach(a => {
+      const on = stats.ach.includes(a.id), row = el('div', 'room achv' + (on ? '' : ' lock')), g = el('div', 'grow');
+      row.innerHTML = Icons.svg(on ? 'trophy' : 'check'); g.append(el('b', '', a.n), el('small', '', a.d)); row.appendChild(g); L.appendChild(row);
+    });
+  }
   $('#btn-review').onclick = openReview;
 
   /* ---------- PGN / FEN impor ---------- */
@@ -999,14 +1148,15 @@
     if (!r.error && !r.game.history.length && !Object.keys(r.tags).length) return { error: 'Format tidak dikenali (tempel PGN atau FEN)' };
     return r;
   }
-  function startStudy(g, tags) {
+  function startStudy(g, tags, arrows, title) {
     S.aiToken++; S.thinking = false; S.mode = 'local'; S._studyEntering = true;
     S.game = g; S.prevLen = undefined; S.intro = true; lcSetup(null);
     setupGameUI(); S._studyEntering = false;
     S.study = true; S.analysis = true; S.my = 'w';
     S.studyNames = { w: tags.White || 'Putih', b: tags.Black || 'Hitam' };
     ['#btn-new', '#btn-draw', '#btn-resign'].forEach(i => $(i).classList.add('hidden'));
-    $('#game-title').textContent = 'Analisis';
+    $('#game-title').textContent = title || 'Analisis';
+    S.arrows = arrows || [];
     show('game');
     if (g.history.length) S.view = 0;
     render();
@@ -1015,6 +1165,7 @@
     if (!text.trim()) return toast('Tempel PGN atau FEN dulu');
     let r; try { r = loadText(text); } catch (e) { r = { error: 'Format tidak valid' }; }
     if (r.error) return toast(r.error);
+    stats.flags.imported = true; jset('chess7_stats', stats); checkAch();
     startStudy(r.game, r.tags);
   }
   $('#btn-import').onclick = () => importText($('#inp-pgn').value);
@@ -1087,6 +1238,7 @@
         cnt[col][c] = (cnt[col][c] || 0) + 1;
       });
       const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+      stats.flags.reviewed = true; jset('chess7_stats', stats); checkAch();
       g._rv = { len: g.history.length, fen: g.fen(), cls, loss, best, sc, turns, acc: { w: avg(acc.w), b: avg(acc.b) }, cnt };
       showReview();
       render();

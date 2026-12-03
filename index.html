@@ -25,7 +25,9 @@
       <button class="big" data-go="single"><span><i data-icon="bot"></i></span> Lawan Komputer<small>Single player, 4 tingkat kesulitan</small></button>
       <button class="big" data-go="local"><span><i data-icon="users"></i></span> 2 Pemain (Lokal)<small>Satu perangkat, gantian</small></button>
       <button class="big" data-go="online"><span><i data-icon="globe"></i></span> Multiplayer Online<small>Server 7MIT · buat / pilih server / otomatis</small></button>
-      <button class="big" id="btn-puzzle"><span><i data-icon="puzzle"></i></span> Puzzle<small>Temukan skakmat dalam 1–2 langkah</small></button>
+      <button class="big" id="btn-puzzle"><span><i data-icon="puzzle"></i></span> Puzzle<small>Harian, Rush 3 menit, 160 puzzle &amp; rating</small></button>
+      <button class="big" data-go="learn"><span><i data-icon="sparkles"></i></span> Belajar<small>Pelajaran dasar &amp; latihan endgame vs komputer</small></button>
+      <button class="big slim" data-go="achv"><span><i data-icon="trophy"></i></span> Pencapaian<small>Lencana yang bisa kamu buka</small></button>
       <button class="big slim" data-go="study"><span><i data-icon="book-open"></i></span> Analisis &amp; Arsip<small>Impor PGN/FEN, tinjau game, riwayat</small></button>
       <button class="big slim" data-go="stats"><span><i data-icon="chart-column"></i></span> Statistik<small>Rekor menang/kalah &amp; puzzle selesai</small></button>
     </div>
@@ -64,6 +66,26 @@
       </div>
       <button class="primary" id="btn-start-local">Mulai Main</button>
     </div>
+  </section>
+
+  <!-- PUZZLE -->
+  <section id="screen-puzzle" class="screen">
+    <header class="bar"><button class="back" data-go="menu"><i data-icon="chevron-left"></i> Kembali</button><h2>Puzzle</h2></header>
+    <div class="card" id="pz-head"></div>
+    <div class="card"><h3>Semua puzzle</h3><div id="pz-grid" class="pzgrid"></div></div>
+  </section>
+
+  <!-- BELAJAR -->
+  <section id="screen-learn" class="screen">
+    <header class="bar"><button class="back" data-go="menu"><i data-icon="chevron-left"></i> Kembali</button><h2>Belajar</h2></header>
+    <div class="card"><h3>Pelajaran</h3><div id="lesson-list" class="rooms"></div></div>
+    <div class="card"><h3>Latihan endgame (lawan komputer)</h3><div id="train-list" class="rooms"></div></div>
+  </section>
+
+  <!-- PENCAPAIAN -->
+  <section id="screen-achv" class="screen">
+    <header class="bar"><button class="back" data-go="menu"><i data-icon="chevron-left"></i> Kembali</button><h2>Pencapaian</h2></header>
+    <div class="card"><div id="ach-sum" class="sub"></div><div id="ach-list" class="rooms"></div></div>
   </section>
 
   <!-- ANALISIS & ARSIP -->

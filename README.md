@@ -1,17 +1,24 @@
 # Catur 7MIT
 
-Game catur web statis (tanpa build). Buka `index.html` lewat server statis apa pun, mis. `python3 -m http.server`.
+Game catur web statis (tanpa build, bisa dipasang sebagai PWA). Buka `index.html` lewat server statis apa pun, mis. `python3 -m http.server`.
 
 ## Mode
-- **Lawan Komputer** – 4 tingkat, pilih warna, undo, petunjuk, bar evaluasi (Analisis).
-- **2 Pemain Lokal** – satu perangkat, gantian.
-- **Online (server.7mit / Supabase)** – cari lawan otomatis, buat server (publik/privat + kode 5 huruf), atau pilih dari daftar. Jam catur (dihitung di server), tawaran remis, menyerah, klaim menang saat lawan terputus, chat + pesan cepat, rematch (warna bertukar), tautan undangan `?join=KODE`, lanjut otomatis setelah reload.
-- **Puzzle** – 30 puzzle mat dalam 1–2 langkah, diverifikasi engine.
+- **Lawan Komputer** – 6 bot (≈400–2200, perkiraan), pilih warna & jam, undo, petunjuk, bar evaluasi, rating Elo lokal.
+- **2 Pemain Lokal** – satu perangkat, jam catur opsional, papan bisa berputar otomatis.
+- **Online (server.7mit / Supabase)** – cari lawan otomatis, buat server (publik/privat + kode), pilih dari daftar, tonton game orang lain. Jam dihitung di server, tawaran remis, takeback, menyerah, klaim menang saat lawan terputus, chat + pesan cepat, rematch, tautan undangan `?join=KODE`, rating Elo, lanjut setelah reload.
+- **Puzzle** – 160 puzzle mat 1–2 langkah (diverifikasi engine), rating puzzle, Puzzle Harian + streak, Puzzle Rush (3 menit, 3 nyawa).
+- **Belajar** – 9 pelajaran dasar (papan di-set dengan panah) dan 5 latihan endgame melawan komputer (K+Q, K+R, dua benteng, dua gajah, Lucena).
+- **Analisis & Arsip** – impor PGN/FEN/berkas `.pgn`, papan analisis bebas, riwayat 50 game terakhir, **Tinjauan Game** (klasifikasi langkah, akurasi, grafik evaluasi, langkah terbaik).
+- **Pencapaian** – 19 lencana.
 
-## Fitur
-Suara (langkah, makan, rokade, promosi, skak, skakmat, menang/kalah, detik terakhir; disintesis Web Audio) · seret & lepas bidak · tinjau langkah (klik daftar, ← → Home End) · nama pembukaan · selisih material · ekspor PGN/FEN · statistik · tema papan · animasi · pengaturan (suara, animasi, langkah legal, koordinat, auto-Ratu). Pintasan: `M` suara, `F` putar papan.
+## Fitur papan
+Suara disintesis (Web Audio, volume) · animasi · seret & lepas · premove · klik kanan: sorot petak & panah · 5 gaya bidak · 5 tema papan · notasi figurin · nama pembukaan · selisih material · tinjau langkah · ekspor PGN/FEN.
+Pintasan: `←/→/Home/End` tinjau, `F` putar, `M` suara, `U` undo, `H` petunjuk, `A` analisis, `Esc`, `?` bantuan.
 
 ## Struktur
-`js/chess.js` aturan (lolos perft) · `js/ai.js` AI + analisis + pencari mat · `js/sound.js` · `js/openings.js` · `js/puzzles.js` (dibuat `node tools/gen-puzzles.js`) · `js/icons.js` (Lucide, dibuat `python3 tools/gen-icons.py`) · `js/net.js` klien server · `js/app.js` UI.
+`js/chess.js` aturan (lolos perft) · `js/ai.js` + `js/ai-worker.js` + `js/engine.js` AI/analisis di Web Worker · `js/sound.js` · `js/openings.js` · `js/puzzles.js` (`node tools/gen-puzzles.js`) · `js/icons.js` (Lucide, `python3 tools/gen-icons.py`) · `js/net.js` klien server · `js/app.js` UI · `sw.js` + `manifest.webmanifest` PWA.
 
-Backend: tabel `chess_rooms`, `chess_seats` + fungsi `chess_*` di project Supabase `server_7mit` (RLS aktif; semua penulisan lewat RPC yang memeriksa giliran & kursi pemain).
+Backend: tabel `chess_*` dan fungsi `chess_*` di project Supabase `server_7mit` (RLS aktif; penulisan lewat RPC yang memeriksa giliran & kursi pemain).
+
+## Batasan
+Legalitas langkah online dipercaya dari klien (server memeriksa giliran, kursi, dan jam). Tingkat Elo bot dan tinjauan game adalah perkiraan dari engine ringan. Tidak ada Chess960 atau multi-bahasa.
