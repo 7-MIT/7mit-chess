@@ -26,6 +26,7 @@
       <button class="big" data-go="local"><span><i data-icon="users"></i></span> 2 Pemain (Lokal)<small>Satu perangkat, gantian</small></button>
       <button class="big" data-go="online"><span><i data-icon="globe"></i></span> Multiplayer Online<small>Server 7MIT · buat / pilih server / otomatis</small></button>
       <button class="big" id="btn-puzzle"><span><i data-icon="puzzle"></i></span> Puzzle<small>Temukan skakmat dalam 1–2 langkah</small></button>
+      <button class="big slim" data-go="study"><span><i data-icon="book-open"></i></span> Analisis &amp; Arsip<small>Impor PGN/FEN, tinjau game, riwayat</small></button>
       <button class="big slim" data-go="stats"><span><i data-icon="chart-column"></i></span> Statistik<small>Rekor menang/kalah &amp; puzzle selesai</small></button>
     </div>
   </section>
@@ -62,6 +63,25 @@
         <button data-v="600,0">10|0</button><button data-v="900,10">15|10</button>
       </div>
       <button class="primary" id="btn-start-local">Mulai Main</button>
+    </div>
+  </section>
+
+  <!-- ANALISIS & ARSIP -->
+  <section id="screen-study" class="screen">
+    <header class="bar"><button class="back" data-go="menu"><i data-icon="chevron-left"></i> Kembali</button><h2>Analisis &amp; Arsip</h2></header>
+    <div class="card">
+      <h3>Impor game / posisi</h3>
+      <textarea id="inp-pgn" rows="6" placeholder="Tempel PGN atau FEN di sini…" style="width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.4 ui-monospace,Menlo,monospace;resize:vertical"></textarea>
+      <div class="btns two">
+        <button class="primary" id="btn-import"><i data-icon="clipboard-paste"></i> Muat &amp; Analisis</button>
+        <button class="secondary" id="btn-file"><i data-icon="download"></i> Buka berkas .pgn</button>
+      </div>
+      <input type="file" id="inp-file" accept=".pgn,.txt,.fen" hidden>
+      <button class="secondary" id="btn-board"><i data-icon="gauge"></i> Papan analisis kosong</button>
+    </div>
+    <div class="card">
+      <div class="row"><h3>Game tersimpan</h3><button class="mini" id="btn-hist-clear" aria-label="Hapus semua"><i data-icon="x"></i></button></div>
+      <div id="hist-list" class="rooms"></div>
     </div>
   </section>
 
@@ -142,6 +162,7 @@
       <aside class="side">
         <div id="status" class="status">Giliran Putih</div>
         <div id="opening" class="opening hidden"></div>
+        <div id="rvnote" class="opening hidden"></div>
         <div id="moves" class="moves"></div>
         <div class="review">
           <button id="rv-first" aria-label="Awal"><i data-icon="skip-back"></i></button>
@@ -160,6 +181,7 @@
           <button id="btn-claim" class="hidden"><i data-icon="trophy"></i> Klaim Menang</button>
           <button id="btn-skip" class="hidden"><i data-icon="skip-forward"></i> Lewati</button>
           <button id="btn-new"><i data-icon="rotate-ccw"></i> Baru</button>
+          <button id="btn-review"><i data-icon="activity"></i> Tinjau</button>
           <button id="btn-export"><i data-icon="share-2"></i> Ekspor</button>
         </div>
         <div id="tb-offer" class="offer hidden">Lawan minta membatalkan langkah (takeback)

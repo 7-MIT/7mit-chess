@@ -62,6 +62,7 @@
     $$('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + name));
     if (name === 'online') startLobby(); else stopLobby();
     if (name === 'stats') renderStats();
+    if (name === 'study') renderHist();
   }
   let toastT;
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 2800); }
@@ -211,7 +212,7 @@
       if (live && animOn()) animateMove(glast);
     }
     S.prevLen = nHist;
-    renderMoves(); renderPlayers(vg); renderStatus(); renderOpening();
+    renderMoves(); renderPlayers(vg); renderStatus(); renderOpening(); renderRvNote();
     renderClocks();
     const n = g.history.length, cur = S.view == null ? n : S.view;
     $('#btn-undo').disabled = S.mode === 'online' || S.mode === 'puzzle' || n === 0 || S.thinking;
@@ -226,9 +227,9 @@
     box.textContent = '';
     for (let i = 0; i < h.length; i += 2) {
       const row = el('div', 'mv');
-      const a = el('span', 'pl' + (cur === i + 1 ? ' cur' : ''), fig(h[i].san)); a.onclick = () => setView(i + 1, true);
+      const a = el('span', 'pl' + (cur === i + 1 ? ' cur' : '') + rvCls(i), fig(h[i].san) + rvSym(i)); a.onclick = () => setView(i + 1, true);
       row.append(el('i', '', (i / 2 + 1) + '.'), a);
-      if (h[i + 1]) { const c = el('span', 'pl' + (cur === i + 2 ? ' cur' : ''), fig(h[i + 1].san)); c.onclick = () => setView(i + 2, true); row.appendChild(c); } else row.appendChild(el('span'));
+      if (h[i + 1]) { const c = el('span', 'pl' + (cur === i + 2 ? ' cur' : '') + rvCls(i + 1), fig(h[i + 1].san) + rvSym(i + 1)); c.onclick = () => setView(i + 2, true); row.appendChild(c); } else row.appendChild(el('span'));
       box.appendChild(row);
     }
     const curEl = box.querySelector('.cur');
@@ -242,7 +243,7 @@
   }
   function names() {
     if (S.mode === 'single') { const me = `Kamu (${stats.rating.single})`, bot = `${LEVEL_NAME[S.level]} (≈${BOTS[S.level].elo})`; return { w: S.my === 'w' ? me : bot, b: S.my === 'b' ? me : bot }; }
-    if (S.mode === 'local') return { w: 'Pemain Putih', b: 'Pemain Hitam' };
+    if (S.mode === 'local') return S.study && S.studyNames ? S.studyNames : { w: 'Pemain Putih', b: 'Pemain Hitam' };
     if (S.mode === 'puzzle') return { w: S.my === 'w' ? 'Kamu' : 'Lawan', b: S.my === 'b' ? 'Kamu' : 'Lawan' };
     const r = S.net.room;
     const you = c => (!S.net.spectator && S.my === c ? ' (kamu)' : ''), rt = x => (x ? ` (${x})` : '');
@@ -494,10 +495,11 @@
   }
   function finish(st) {
     S.over = true; S.endInfo = st;
-    if (S.mode === 'single') st.delta = recordResult('single', st.result, S.my); else if (S.mode === 'local') recordResult('local', st.result);
+    if (S.mode === 'single') st.delta = recordResult('single', st.result, S.my); else if (S.mode === 'local' && !S.study) recordResult('local', st.result);
     render(); endModal(st);
   }
   function endModal(st) {
+    saveHistory(st);
     const t = resultText(st.result, st.reason);
     const spec = S.mode === 'online' && S.net && S.net.spectator;
     const iWon = (S.mode === 'local' || spec) ? st.result !== '1/2-1/2' : (st.result === '1-0') === (S.my === 'w');
@@ -510,6 +512,7 @@
       const b = el('div', 'btns');
       if (S.mode === 'online') { if (!spec) b.appendChild(ibtn('repeat', 'Rematch', 'primary', offerRematch)); }
       else b.appendChild(btn('Main lagi', 'primary', () => { closeModal(); newGame(); }));
+      b.appendChild(ibtn('activity', 'Tinjau game', 'secondary', openReview));
       b.appendChild(btn('Lihat papan', 'secondary', closeModal));
       b.appendChild(btn('Menu utama', 'secondary', () => { closeModal(); leaveGame(true); }));
       box.appendChild(b);
@@ -585,6 +588,7 @@
 
   /* ---------- mulai / selesai game ---------- */
   function setupGameUI() {
+    if (!S._studyEntering) { S.study = false; S.studyNames = null; }
     const m = S.mode, on = m === 'online';
     const vis = (id, v) => $(id).classList.toggle('hidden', !v);
     vis('#btn-undo', m === 'single' || m === 'local'); vis('#btn-new', m !== 'online'); vis('#btn-hint', m === 'single' || m === 'puzzle');
@@ -593,7 +597,7 @@
     if (spec) ['#btn-draw', '#btn-resign', '#btn-takeback'].forEach(i => $(i).classList.add('hidden'));
     $('#chat').classList.toggle('ro', !!spec); $('#tb-offer').classList.add('hidden'); S.premove = null;
     if (m !== 'single' && m !== 'local') S.lc = null;
-    vis('#btn-skip', m === 'puzzle'); vis('#btn-export', m !== 'puzzle'); vis('#chat', on);
+    vis('#btn-review', m !== 'puzzle'); vis('#btn-skip', m === 'puzzle'); vis('#btn-export', m !== 'puzzle'); vis('#chat', on);
     $('#btn-claim').classList.add('hidden'); $('#draw-offer').classList.add('hidden'); $('#game-conn').classList.add('hidden');
     $('#game-title').textContent = m === 'single' ? 'Lawan Komputer' : m === 'local' ? '2 Pemain (Lokal)' : m === 'online' ? ((S.net.spectator ? 'Menonton · ' : '') + (S.net.room.name || 'Online')) : 'Puzzle';
     S.sel = -1; S.hints = []; S.over = false; S.endInfo = null; S.flip = false; S.view = null; S.hintMove = null; vcache = null;
@@ -627,9 +631,9 @@
   }
 
   /* ---------- ekspor PGN / FEN ---------- */
-  function buildPGN() {
+  function buildPGN(res) {
     const g = S.game, n = names(), clean = s => s.replace(/ \(kamu\)$/, '');
-    const result = S.over && S.endInfo ? S.endInfo.result : '*';
+    const result = res || (S.over && S.endInfo ? S.endInfo.result : '*');
     const d = new Date(), date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
     const tags = [['Event', 'Catur 7MIT'], ['Site', '7MIT'], ['Date', date], ['White', clean(n.w)], ['Black', clean(n.b)], ['Result', result]];
     if (g.start !== Chess.START_FEN) { tags.push(['SetUp', '1'], ['FEN', g.start]); }
@@ -962,6 +966,171 @@
   $('#btn-hint').onclick = doHint;
   $('#btn-analysis').onclick = () => { S.analysis = !S.analysis; render(); };
   $('#btn-export').onclick = openExport;
+  $('#btn-review').onclick = openReview;
+
+  /* ---------- PGN / FEN impor ---------- */
+  const normSan = t => t.replace(/[+#!?]+/g, '').replace(/=/g, '').replace(/0/g, 'O');
+  function parsePGN(text) {
+    const tags = {};
+    text.replace(/\[(\w+)\s+"([^"]*)"\]/g, (m, k, v) => { tags[k] = v; return ''; });
+    let body = text.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' '), prev;
+    do { prev = body; body = body.replace(/\([^()]*\)/g, ' '); } while (body !== prev);
+    body = body.replace(/\$\d+/g, ' ').replace(/\d+\.(\.\.)?/g, ' ');
+    const toks = body.split(/\s+/).filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
+    const startFen = tags.FEN && (tags.SetUp === '1' || !tags.SetUp) ? tags.FEN : undefined;
+    const g = new Game(startFen);
+    for (let i = 0; i < toks.length; i++) {
+      const want = normSan(toks[i]);
+      const m = g.legalMoves().find(x => normSan(g.san(x)) === want);
+      if (!m) return { error: `Langkah tidak valid: "${toks[i]}" (langkah ke-${i + 1})` };
+      g.play(m);
+    }
+    return { game: g, tags };
+  }
+  function loadText(text) {
+    text = text.trim();
+    if (!/\[\w+\s+"/.test(text) && /^([pnbrqkPNBRQK1-8]+\/){7}[pnbrqkPNBRQK1-8]+\s+[wb]\b/.test(text)) {
+      let g; try { g = new Game(text); } catch (e) { return { error: 'FEN tidak valid' }; }
+      const b = g.board();
+      if (b.filter(p => p === 'K').length !== 1 || b.filter(p => p === 'k').length !== 1) return { error: 'FEN harus punya satu raja putih dan satu raja hitam' };
+      return { game: g, tags: {} };
+    }
+    const r = parsePGN(text);
+    if (!r.error && !r.game.history.length && !Object.keys(r.tags).length) return { error: 'Format tidak dikenali (tempel PGN atau FEN)' };
+    return r;
+  }
+  function startStudy(g, tags) {
+    S.aiToken++; S.thinking = false; S.mode = 'local'; S._studyEntering = true;
+    S.game = g; S.prevLen = undefined; S.intro = true; lcSetup(null);
+    setupGameUI(); S._studyEntering = false;
+    S.study = true; S.analysis = true; S.my = 'w';
+    S.studyNames = { w: tags.White || 'Putih', b: tags.Black || 'Hitam' };
+    ['#btn-new', '#btn-draw', '#btn-resign'].forEach(i => $(i).classList.add('hidden'));
+    $('#game-title').textContent = 'Analisis';
+    show('game');
+    if (g.history.length) S.view = 0;
+    render();
+  }
+  function importText(text) {
+    if (!text.trim()) return toast('Tempel PGN atau FEN dulu');
+    let r; try { r = loadText(text); } catch (e) { r = { error: 'Format tidak valid' }; }
+    if (r.error) return toast(r.error);
+    startStudy(r.game, r.tags);
+  }
+  $('#btn-import').onclick = () => importText($('#inp-pgn').value);
+  $('#btn-board').onclick = () => startStudy(new Game(), {});
+  $('#btn-file').onclick = () => $('#inp-file').click();
+  $('#inp-file').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { $('#inp-pgn').value = r.result; importText(String(r.result)); }; r.readAsText(f); e.target.value = ''; };
+
+  /* ---------- arsip game ---------- */
+  function saveHistory(st) {
+    const g = S.game;
+    if (!g || g._saved || g.history.length < 2 || S.study || S.mode === 'puzzle') return;
+    g._saved = true;
+    const n = names(), clean = s => s.replace(/ \(.*\)$/, '');
+    const arr = jget('chess7_hist', []);
+    arr.unshift({ id: Date.now(), mode: S.mode, w: clean(n.w), b: clean(n.b), result: st.result, reason: st.reason, moves: g.history.length, pgn: buildPGN(st.result) });
+    jset('chess7_hist', arr.slice(0, 50));
+  }
+  function renderHist() {
+    const box = $('#hist-list'), arr = jget('chess7_hist', []); box.textContent = '';
+    if (!arr.length) { box.appendChild(el('div', 'empty', 'Belum ada game tersimpan. Game yang selesai otomatis masuk ke sini.')); return; }
+    const MODE = { single: 'vs Komputer', local: 'Lokal', online: 'Online' };
+    arr.forEach((h, i) => {
+      const row = el('div', 'room'), gr = el('div', 'grow');
+      gr.append(el('b', '', `${h.w} vs ${h.b}`), el('small', '', `${h.result} · ${REASON[h.reason] || ''} · ${h.moves} langkah · ${MODE[h.mode] || ''} · ${new Date(h.id).toLocaleDateString('id-ID')}`));
+      const open = btn('Buka', 'mini', () => importText(h.pgn));
+      const del = el('button', 'mini'); del.innerHTML = Icons.svg('x'); del.setAttribute('aria-label', 'Hapus');
+      del.onclick = () => { const a = jget('chess7_hist', []); a.splice(i, 1); jset('chess7_hist', a); renderHist(); };
+      row.append(gr, open, del); box.appendChild(row);
+    });
+  }
+  $('#btn-hist-clear').onclick = () => { if (jget('chess7_hist', []).length && confirm('Hapus semua game tersimpan?')) { jset('chess7_hist', []); renderHist(); } };
+
+  /* ---------- review game ---------- */
+  const CLS = { best: ['Terbaik', '', '#7fb84a'], good: ['Bagus', '', '#9bc27a'], inacc: ['Kurang akurat', '?!', '#e0b030'], mistake: ['Kesalahan', '?', '#e6912c'], blunder: ['Blunder', '??', '#ef5350'] };
+  const winPct = cp => { cp = Math.max(-1000, Math.min(1000, cp)); return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1); };
+  const rvOf = () => { const g = S.game, r = g && g._rv; return r && r.len === g.history.length && r.fen === g.fen() ? r : null; };
+  const rvCls = i => { const r = rvOf(); return r && (r.cls[i] === 'inacc' || r.cls[i] === 'mistake' || r.cls[i] === 'blunder' || r.cls[i] === 'best') ? ' rv-' + r.cls[i] : ''; };
+  const rvSym = i => { const r = rvOf(); return r ? CLS[r.cls[i]][1] : ''; };
+  function renderRvNote() {
+    const o = $('#rvnote'), r = rvOf(), n = S.game.history.length, cur = S.view == null ? n : S.view;
+    if (!r || cur < 1) { o.classList.add('hidden'); return; }
+    const i = cur - 1, c = r.cls[i]; let t = `${fig(S.game.history[i].san)}: ${CLS[c][0]}`;
+    if ((c === 'inacc' || c === 'mistake' || c === 'blunder') && r.best[i]) t += ` · terbaik: ${fig(r.best[i])}`;
+    o.classList.remove('hidden'); o.textContent = t; o.style.color = CLS[c][2];
+  }
+  function openReview() {
+    const g = S.game;
+    if (!g || g.history.length < 2) return toast('Belum cukup langkah untuk ditinjau');
+    if (rvOf()) return showReview();
+    const tmp = new Game(g.start), fens = [tmp.fen()], turns = [tmp.turn];
+    for (const h of g.history) { tmp.play(tmp.findMove(h.move.from, h.move.to, h.move.promo && h.move.promo)); fens.push(tmp.fen()); turns.push(tmp.turn); }
+    let bar;
+    modal(box => {
+      box.append(el('h2', '', 'Menganalisis game…'), el('p', '', 'Komputer memeriksa setiap langkah.'));
+      const w = el('div', 'rvbar'); bar = el('i'); w.appendChild(bar); box.appendChild(w);
+      box.appendChild(btn('Batal', 'secondary', () => { g._rvCancel = true; closeModal(); }));
+    });
+    g._rvCancel = false;
+    Engine.review(fens, 3, 220, d => { if (d && d.total && bar) bar.style.width = (100 * d.progress / d.total) + '%'; }).then(res => {
+      if (g._rvCancel) return;
+      const R = res.results, cls = [], loss = [], best = [], sc = R.map(r => r.score);
+      const acc = { w: [], b: [] }, cnt = { w: {}, b: {} };
+      g.history.forEach((h, i) => {
+        const col = turns[i], wb = winPct(R[i].score), wa = winPct(R[i + 1].score);
+        const l = Math.max(0, col === 'w' ? wb - wa : wa - wb);
+        const isBest = R[i].san === h.san;
+        const c = isBest || l <= 1 ? 'best' : l <= 4 ? 'good' : l <= 9 ? 'inacc' : l <= 20 ? 'mistake' : 'blunder';
+        cls.push(c); loss.push(l); best.push(R[i].san);
+        acc[col].push(Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * l) - 3.1669)));
+        cnt[col][c] = (cnt[col][c] || 0) + 1;
+      });
+      const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+      g._rv = { len: g.history.length, fen: g.fen(), cls, loss, best, sc, turns, acc: { w: avg(acc.w), b: avg(acc.b) }, cnt };
+      showReview();
+      render();
+    });
+  }
+  function showReview() {
+    const r = rvOf(), g = S.game, n = names();
+    modal(box => {
+      box.style.textAlign = 'left'; box.style.maxHeight = '90vh'; box.style.overflow = 'auto';
+      box.append(el('h2', '', 'Tinjauan game'));
+      const clean = s => s.replace(/ \(.*\)$/, '');
+      const acc = el('div', 'rvacc');
+      for (const c of ['w', 'b']) { const d = el('div'); d.append(el('small', '', (c === 'w' ? '♔ ' : '♚ ') + clean(n[c])), el('b', '', r.acc[c].toFixed(1) + '%'), el('small', '', 'akurasi')); acc.appendChild(d); }
+      box.appendChild(acc);
+      // grafik evaluasi
+      const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 300 80'); svg.setAttribute('preserveAspectRatio', 'none'); svg.classList.add('rvgraph');
+      const N = r.sc.length - 1, X = i => (N ? i / N * 300 : 0), Y = v => 80 - winPct(v) / 100 * 80;
+      let d = `M0,80 L0,${Y(r.sc[0])}`; r.sc.forEach((v, i) => { d += ` L${X(i)},${Y(v)}`; }); d += ` L300,80 Z`;
+      const mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
+      mk('rect', { x: 0, y: 0, width: 300, height: 80, fill: '#3a3d4a' }); mk('path', { d, fill: '#f2f2f2' }); mk('line', { x1: 0, y1: 40, x2: 300, y2: 40, stroke: '#888', 'stroke-width': .6, 'stroke-dasharray': '3 3' });
+      r.cls.forEach((c, i) => { if (c === 'blunder' || c === 'mistake') mk('circle', { cx: X(i + 1), cy: Y(r.sc[i + 1]), r: 2.6, fill: CLS[c][2] }); });
+      svg.onclick = e => { const bb = svg.getBoundingClientRect(); const k = Math.round((e.clientX - bb.left) / bb.width * N); closeModal(); setView(k, true); };
+      box.appendChild(svg);
+      const grid = el('div', 'rvgrid'); grid.append(el('span', 'h', ''), el('span', 'h n', '♔'), el('span', 'h n', '♚'));
+      for (const c of ['best', 'good', 'inacc', 'mistake', 'blunder']) {
+        const l = el('span', '', CLS[c][0] + (CLS[c][1] ? ' ' + CLS[c][1] : '')); l.style.color = CLS[c][2];
+        grid.append(l, el('span', 'n', String(r.cnt.w[c] || 0)), el('span', 'n', String(r.cnt.b[c] || 0)));
+      }
+      box.appendChild(grid);
+      const bad = r.cls.map((c, i) => [c, i]).filter(([c]) => c === 'mistake' || c === 'blunder');
+      if (bad.length) {
+        box.appendChild(el('small', '', 'Kesalahan utama (klik untuk melihat):'));
+        const list = el('div', 'rvlist');
+        bad.slice(0, 12).forEach(([c, i]) => {
+          const b = el('button', 'secondary', `${Math.floor(i / 2) + 1}${i % 2 ? '...' : '.'} ${fig(g.history[i].san)}${CLS[c][1]} · terbaik: ${fig(r.best[i] || '-')}`);
+          b.style.color = CLS[c][2]; b.onclick = () => { closeModal(); setView(i + 1, true); }; list.appendChild(b);
+        });
+        box.appendChild(list);
+      } else box.appendChild(el('p', '', 'Tidak ada kesalahan besar. Permainan bersih!'));
+      box.appendChild(el('small', '', 'Analisis cepat oleh engine di perangkatmu (kedalaman terbatas), jadi anggap sebagai perkiraan.'));
+      const a = el('div', 'btns'); a.style.marginTop = '12px'; a.appendChild(btn('Lihat di papan', 'primary', () => { closeModal(); setView(0, false); })); box.appendChild(a);
+    });
+  }
+
   $('#btn-undo').onclick = () => {
     if (S.thinking || !S.game.history.length) return;
     S.view = null; vcache = null;
